@@ -40,6 +40,10 @@
   #info button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 10px; cursor: pointer; font: 14px inherit;
                  font-family: inherit; color: #fff; background: linear-gradient(135deg, #4f7dff, #9b5cff); }
   #info button:hover { filter: brightness(1.15); }
+  #tools { position: fixed; right: 22px; top: 18px; display: flex; gap: 8px; }
+  #tools button { font: 13px inherit; font-family: inherit; color: #e8ecff; padding: 8px 13px; cursor: pointer; }
+  #tools button:hover { filter: brightness(1.25); }
+  #tools button.off { opacity: .55; }
   #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 9px 16px; font-size: 13px;
           opacity: 0; transition: opacity .5s; pointer-events: none; }
 </style>
@@ -50,6 +54,7 @@
 <div id="legend" class="glass"></div>
 <div id="tip" class="glass"></div>
 <div id="info" class="glass"></div>
+<div id="tools"><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">💡 서치라이트</button></div>
 <div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
 
 <script>
@@ -179,6 +184,148 @@ keyL.intensity = 0.9;
 const glow = new BABYLON.GlowLayer('glow', scene, { mainTextureSamples: 4, blurKernelSize: 48 });
 glow.intensity = 0.9;
 
+// ═══════════════════════════ 효과음: 파일 없이 Web Audio 로 합성 ═══════════════════════════
+const AC = { ctx: null, out: null, noise: null, on: true };
+function audio() {
+  if (!AC.ctx) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ctx.createGain(); master.gain.value = 0.55;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+    // 짧은 잔향 (지수 감쇠 노이즈 임펄스)
+    const len = ctx.sampleRate * 1.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    const verb = ctx.createConvolver(); verb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.28;
+    master.connect(comp); master.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(ctx.destination);
+    const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    Object.assign(AC, { ctx, out: master, noise: nb });
+  }
+  if (AC.ctx.state === 'suspended') AC.ctx.resume();
+  return AC.ctx;
+}
+addEventListener('pointerdown', () => audio(), true);         // 브라우저 정책: 첫 클릭 뒤에 소리를 켤 수 있다
+function env(g, t0, a, peak, dur) {
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak, t0 + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+}
+function tone(f0, t, dur, { type = 'sine', gain = 0.2, f1 = null, a = 0.005 } = {}) {
+  const ctx = AC.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env(g, t, a, gain, dur); o.connect(g); g.connect(AC.out); o.start(t); o.stop(t + dur + 0.05);
+}
+function hiss(t, dur, { gain = 0.2, f0 = 800, f1 = 800, q = 1, type = 'bandpass', a = 0.01 } = {}) {
+  const ctx = AC.ctx, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = AC.noise; f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  env(g, t, a, gain, dur); src.connect(f); f.connect(g); g.connect(AC.out); src.start(t); src.stop(t + dur + 0.05);
+}
+function bell(f, t, gain = 0.12, dur = 1.4) {             // 비조화 배음을 섞은 종소리
+  [[1, 1], [2.76, 0.45], [5.4, 0.22], [8.93, 0.1]].forEach(([m, g], i) => tone(f * m, t, dur / (1 + i * 0.7), { gain: gain * g, a: 0.002 }));
+}
+const SFX = {
+  ready: () => AC.on && audio() && AC.ctx.state === 'running',
+  hover() { if (!this.ready()) return; const t = AC.ctx.currentTime; tone(2400, t, 0.05, { type: 'triangle', gain: 0.025, f1: 1800 }); },
+  out() {                                                  // 원소가 주기율표에서 빠져나옴: 솟구치는 바람 + 반짝이는 종
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(140, t, 0.35, { type: 'sine', gain: 0.25, f1: 70 });
+    hiss(t, 0.9, { gain: 0.32, f0: 300, f1: 4200, q: 1.6, a: 0.15 });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(f, t + 0.18 + i * 0.09, 0.09));
+    tone(220, t + 0.15, 1.1, { type: 'sawtooth', gain: 0.03, f1: 880, a: 0.2 });
+  },
+  arrive() {                                               // 원자가 가운데 자리 잡음: 낮은 울림
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(98, t, 1.6, { gain: 0.16, a: 0.08 }); tone(147, t, 1.6, { gain: 0.08, a: 0.08 });
+    hiss(t, 0.6, { gain: 0.06, f0: 6000, f1: 9000, type: 'highpass', a: 0.05 });
+  },
+  throwIt(speed = 10) {                                    // 던짐: 짧게 내려가는 바람 소리
+    if (!this.ready()) return; const t = AC.ctx.currentTime, k = Math.min(1.5, speed / 12);
+    hiss(t, 0.55, { gain: 0.3 * k + 0.1, f0: 3200, f1: 350, q: 2.2, a: 0.02 });
+    tone(600, t, 0.4, { type: 'triangle', gain: 0.05, f1: 180 });
+  },
+  insert() {                                               // 제자리에 쏙: 쿵 + 딸깍 + 맺음 화음
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(160, t, 0.28, { gain: 0.45, f1: 48, a: 0.002 });
+    hiss(t, 0.06, { gain: 0.35, f0: 3500, f1: 2500, q: 3, a: 0.001 });
+    tone(1800, t + 0.01, 0.07, { type: 'square', gain: 0.04, f1: 1200, a: 0.001 });
+    [783.99, 1046.5, 1318.5].forEach((f, i) => bell(f, t + 0.08 + i * 0.05, 0.08, 1.8));
+    hiss(t + 0.08, 1.2, { gain: 0.05, f0: 7000, f1: 11000, type: 'highpass', a: 0.1 });
+  },
+  boing() {                                                // 던지지 않고 놓음: 되돌아오는 소리
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(330, t, 0.35, { type: 'sine', gain: 0.12, f1: 520 });
+  },
+};
+const sndBtn = document.getElementById('snd');
+sndBtn.onclick = () => { AC.on = !AC.on; sndBtn.textContent = AC.on ? '🔊 효과음' : '🔇 효과음 끔'; sndBtn.classList.toggle('off', !AC.on); if (AC.on) audio(); };
+
+// ═══════════════════════════ 서치라이트 쇼 (처음 화면) ═══════════════════════════
+// 어두운 무대에서 색이 조금씩 다른 서치라이트 네 개가 주기율표를 이리저리 훑다가 가운데로 모이고, 조명이 밝아진다.
+const SL_DEF = [
+  { pos: [-15, -9, -12], col: '#fff1d0', w: [0.55, 0.83], ph: [0.0, 1.3] },
+  { pos: [15, -9, -12],  col: '#d4e6ff', w: [0.47, 0.71], ph: [2.1, 0.4] },
+  { pos: [-6, 13, -14],  col: '#ffd0ee', w: [0.63, 0.59], ph: [4.0, 2.6] },
+  { pos: [7, 14, -13],   col: '#d6ffe6', w: [0.51, 0.77], ph: [1.2, 3.9] },
+];
+const coneShader = {
+  vertex: `precision highp float; attribute vec3 position; attribute vec3 normal; uniform mat4 world, worldViewProjection;
+    uniform vec3 camPos; varying float vZ; varying float vEdge;
+    void main(){ vec4 w = world * vec4(position, 1.0); vec3 n = normalize(mat3(world) * normal);
+      vEdge = abs(dot(n, normalize(camPos - w.xyz))); vZ = position.z; gl_Position = worldViewProjection * vec4(position, 1.0); }`,
+  fragment: `precision highp float; uniform vec3 col; uniform float inten; varying float vZ; varying float vEdge;
+    void main(){ float a = inten * pow(1.0 - clamp(vZ, 0.0, 1.0), 1.4) * pow(vEdge, 1.3) * 0.55;
+      gl_FragColor = vec4(col * a, a); }`,
+};
+const searchlights = SL_DEF.map((d, i) => {
+  const pos = new BABYLON.Vector3(...d.pos);
+  const light = new BABYLON.SpotLight('sl' + i, pos, new BABYLON.Vector3(0, 0, 1), 0.34, 4, scene);
+  light.diffuse = BABYLON.Color3.FromHexString(d.col); light.specular = light.diffuse.clone();
+  light.intensity = 0; light.range = 80;
+  const cone = BABYLON.MeshBuilder.CreateCylinder('cone' + i,
+    { height: 1, diameterTop: 2 * Math.tan(0.17), diameterBottom: 0.01, tessellation: 40, cap: BABYLON.Mesh.NO_CAP }, scene);
+  cone.bakeTransformIntoVertices(BABYLON.Matrix.Translation(0, 0.5, 0).multiply(BABYLON.Matrix.RotationX(Math.PI / 2)));
+  const m = new BABYLON.ShaderMaterial('coneM' + i, scene, { vertexSource: coneShader.vertex, fragmentSource: coneShader.fragment },
+    { attributes: ['position', 'normal'], uniforms: ['world', 'worldViewProjection', 'camPos', 'col', 'inten'], needAlphaBlending: true });
+  m.setColor3('col', light.diffuse); m.setFloat('inten', 0);
+  m.backFaceCulling = false; m.alphaMode = BABYLON.Engine.ALPHA_ONEONE; m.disableDepthWrite = true;
+  cone.material = m; cone.isPickable = false; cone.position.copyFrom(pos);
+  return { d, light, cone, m, target: new BABYLON.Vector3() };
+});
+let showT = 1e9;                                          // 서치라이트 쇼 경과 시간 (큰 값 = 끝남)
+const SHOW_LEN = 8.5;
+function startShow() { showT = 0; }
+document.getElementById('show').onclick = () => { if (mode === 'table') startShow(); };
+const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+function updateShow(dt) {
+  if (mode !== 'table' && showT < SHOW_LEN) showT = Math.max(showT, 7.6);   // 쇼 도중 원소를 누르면 빠르게 마무리
+  showT += dt;
+  const T = showT;
+  const ambient = T > SHOW_LEN ? 1 : 0.06 + 0.94 * smooth(6.2, 8.3, T);     // 무대 조명이 서서히 밝아짐
+  hemi.intensity = 0.75 * ambient; keyL.intensity = 0.9 * ambient;
+  const amb2 = ambient * ambient;
+  for (const m of Object.values(cubeMats)) {
+    m.environmentIntensity = m.metadata.env * (0.03 + 0.97 * amb2);
+    m.emissiveColor.copyFrom(m.metadata.emi).scaleInPlace(0.15 + 0.85 * amb2);
+  }
+  for (const t of labelMats) t.alpha = 0.35 + 0.65 * ambient;
+  searchlights.forEach((s, i) => {
+    const on = smooth(0.25 + i * 0.35, 0.45 + i * 0.35, T) * (1 - smooth(6.8, 8.3, T));
+    s.light.intensity = 900 * on; s.m.setFloat('inten', on);
+    s.cone.setEnabled(on > 0.002); s.light.setEnabled(on > 0.002);
+    if (on <= 0.002) return;
+    // 표 위를 리사주 곡선으로 훑다가 6초 뒤 가운데로 모인다
+    const sweep = new BABYLON.Vector3(9.5 * Math.sin(T * s.d.w[0] * 1.6 + s.d.ph[0]), 0.6 + 3.8 * Math.sin(T * s.d.w[1] * 1.6 + s.d.ph[1]), 0);
+    const gather = smooth(5.6, 6.8, T);
+    s.target.copyFrom(BABYLON.Vector3.Lerp(sweep, new BABYLON.Vector3(0, 0.8, 0), gather));
+    s.light.direction = s.target.subtract(s.light.position).normalize();
+    s.cone.lookAt(s.target);
+    s.cone.scaling.setAll(BABYLON.Vector3.Distance(s.light.position, s.target) * 1.08);
+    s.m.setVector3('camPos', camera.position);
+  });
+}
+
 // 별 배경
 const stars = new BABYLON.PointsCloudSystem('stars', 2, scene);
 stars.addPoints(2600, p => {
@@ -234,7 +381,7 @@ function drawLabel(Z) {
 }
 
 // 분류별 재질: 금속은 광택 나는 금속, 준금속은 반금속, 비금속은 매끈한 유광(비활성 기체는 반투명)
-const cubeMats = {};
+const cubeMats = {}, labelMats = [];
 function cubeMaterial(cat) {
   if (cubeMats[cat]) return cubeMats[cat];
   const info = CATS[cat], c = BABYLON.Color3.FromHexString(info.col).toLinearSpace();
@@ -252,6 +399,8 @@ function cubeMaterial(cat) {
     m.emissiveColor = c.scale(0.12);
     if (cat === 'noble') { m.alpha = 0.7; m.transparencyMode = BABYLON.PBRMaterial.PBRMATERIAL_ALPHABLEND; }
   }
+  m.maxSimultaneousLights = 8;
+  m.metadata = { env: m.environmentIntensity, emi: m.emissiveColor.clone() };
   return (cubeMats[cat] = m);
 }
 
@@ -273,6 +422,7 @@ for (let Z = 1; Z <= 118; Z++) {
   const lm = new BABYLON.StandardMaterial('lm' + Z, scene);
   const tex = drawLabel(Z);
   lm.diffuseTexture = tex; lm.emissiveTexture = tex; lm.opacityTexture = tex; lm.disableLighting = true;
+  labelMats.push(lm);
   label.material = lm; label.parent = body; label.position.z = -CUBE / 2 - 0.004; label.metadata = { Z };
 
   // 빈 자리 테두리 (원소가 나가 있을 때 보이는 자리)
@@ -463,6 +613,7 @@ function showInfo(Z) {
 async function focusElement(Z) {
   if (mode !== 'table') return;
   mode = 'moving';
+  SFX.out();
   const tile = tiles[Z];
   tile.node.computeWorldMatrix(true);
   const start = tile.node.getAbsolutePosition().clone();
@@ -485,6 +636,7 @@ async function focusElement(Z) {
     camTo(-Math.PI / 2 + 0.32, 1.25, camR, BABYLON.Vector3.Zero(), 1.3),
   ]);
   mode = 'focus';
+  SFX.arrive();
   hint.style.opacity = 1;
 }
 
@@ -496,6 +648,7 @@ function towardSlot() { return slotPos().subtract(atom.root.position).normalize(
 async function throwAtom(v) {
   if (!atom) return;
   mode = 'throw';
+  SFX.throwIt(v.length());
   hint.style.opacity = 0; info.classList.remove('show');
   const Z = atom.Z, tile = tiles[Z];
   const p0 = atom.root.position.clone(), T = slotPos();
@@ -535,6 +688,7 @@ async function throwAtom(v) {
   }, k => k);
 
   disposeAtom(atom); atom = null;
+  SFX.insert();
   glow.removeIncludedOnlyMesh(cLabel); card.dispose(false, false);
   tile.body.setEnabled(true); tile.frame.isVisible = false;
   // 제자리에 들어간 정육면체가 반짝
@@ -555,6 +709,7 @@ async function throwAtom(v) {
 // 던지지 않고 놓으면 가운데로 되돌아온다
 function springBack() {
   mode = 'moving';
+  SFX.boing();
   const p0 = atom.root.position.clone();
   tween(0.55, k => atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, BABYLON.Vector3.Zero(), k)))
     .then(() => { mode = 'focus'; });
@@ -635,6 +790,7 @@ scene.onPointerObservable.add(pi => {
     if (mode === 'table') {
       const hit = scene.pick(x, y, m => m.metadata && m.metadata.Z);
       const Z = hit.hit ? hit.pickedMesh.metadata.Z : 0;
+      if (Z && Z !== hovered) SFX.hover();
       hovered = Z;
       canvas.style.cursor = Z ? 'pointer' : 'default';
       if (Z) {
@@ -663,6 +819,7 @@ scene.onBeforeRenderObservable.add(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.1);
   time += dt;
   runTweens(dt);
+  updateShow(dt);
   // 타일: 은은한 떠오름 + 마우스 올린 타일은 앞으로
   for (let Z = 1; Z <= 118; Z++) {
     const t = tiles[Z];
@@ -682,6 +839,7 @@ scene.onBeforeRenderObservable.add(() => {
   }
 });
 
+startShow();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
 
