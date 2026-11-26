@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 주기율표 · 원자 구조 (Babylon.js)</title>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03050d; color: #e8ecff;
+               font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  #c { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  .glass { background: rgba(14, 20, 40, .55); border: 1px solid rgba(160, 190, 255, .22); border-radius: 16px;
+           backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+           box-shadow: 0 10px 40px rgba(0, 0, 0, .45); }
+  #title { position: fixed; left: 22px; top: 18px; padding: 12px 18px; pointer-events: none; }
+  #title h1 { margin: 0; font-size: 22px; letter-spacing: .04em; }
+  #title p { margin: 4px 0 0; font-size: 13px; color: #aab4d8; }
+  #legend { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+            gap: 6px 14px; padding: 9px 16px; font-size: 12.5px; justify-content: center; max-width: 92vw;
+            transition: opacity .5s; }
+  #legend span { display: inline-flex; align-items: center; gap: 6px; }
+  #legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  #tip { position: fixed; pointer-events: none; padding: 6px 10px; font-size: 13px; border-radius: 10px;
+         transform: translate(14px, 14px); opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  #info { position: fixed; right: 22px; top: 50%; width: 300px; padding: 18px 20px; transform: translate(130%, -50%);
+          transition: transform .7s cubic-bezier(.2, .9, .2, 1); }
+  #info.show { transform: translate(0, -50%); }
+  #info .head { display: flex; align-items: baseline; gap: 12px; }
+  #info .sym { font: 700 52px "Segoe UI", sans-serif; line-height: 1; }
+  #info .nm { font-size: 20px; } #info .en { font-size: 13px; color: #9aa6cc; }
+  #info .cat { display: inline-block; margin: 8px 0 10px; padding: 2px 10px; border-radius: 999px; font-size: 12px; color: #071022; }
+  #info table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  #info td { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .07); vertical-align: top; }
+  #info td:first-child { color: #9aa6cc; width: 92px; }
+  #info .cfg { font-family: Consolas, monospace; font-size: 13px; }
+  #info .shells { display: flex; gap: 5px; flex-wrap: wrap; }
+  #info .shells b { font-weight: normal; padding: 1px 7px; border-radius: 6px; background: rgba(120, 200, 255, .15); font-size: 12.5px; }
+  #info .p { color: #ff7b7b; } #info .n { color: #9fb4d8; } #info .e { color: #6fe3ff; }
+  #info .how { margin-top: 12px; font-size: 12.5px; line-height: 1.65; color: #b9c3e6; }
+  #info button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 10px; cursor: pointer; font: 14px inherit;
+                 font-family: inherit; color: #fff; background: linear-gradient(135deg, #4f7dff, #9b5cff); }
+  #info button:hover { filter: brightness(1.15); }
+  #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 9px 16px; font-size: 13px;
+          opacity: 0; transition: opacity .5s; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title" class="glass"><h1>3D 주기율표 · 원자 구조</h1><p>원소를 클릭하면 원자 모형이 나타납니다</p></div>
+<div id="legend" class="glass"></div>
+<div id="tip" class="glass"></div>
+<div id="info" class="glass"></div>
+<div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
+
+<script>
+// ═══════════════════════════ 원소 자료 ═══════════════════════════
+const SYM = ('H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr ' +
+  'Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu ' +
+  'Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr ' +
+  'Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og').split(' ');
+const KO = ('수소 헬륨 리튬 베릴륨 붕소 탄소 질소 산소 플루오린 네온 나트륨 마그네슘 알루미늄 규소 인 황 염소 아르곤 칼륨 칼슘 ' +
+  '스칸듐 타이타늄 바나듐 크로뮴 망가니즈 철 코발트 니켈 구리 아연 갈륨 저마늄 비소 셀레늄 브로민 크립톤 루비듐 스트론튬 이트륨 지르코늄 ' +
+  '나이오븀 몰리브데넘 테크네튬 루테늄 로듐 팔라듐 은 카드뮴 인듐 주석 안티모니 텔루륨 아이오딘 제논 세슘 바륨 란타넘 세륨 프라세오디뮴 네오디뮴 ' +
+  '프로메튬 사마륨 유로퓸 가돌리늄 터븀 디스프로슘 홀뮴 어븀 툴륨 이터븀 루테튬 하프늄 탄탈럼 텅스텐 레늄 오스뮴 이리듐 백금 금 수은 ' +
+  '탈륨 납 비스무트 폴로늄 아스타틴 라돈 프랑슘 라듐 악티늄 토륨 프로트악티늄 우라늄 넵투늄 플루토늄 아메리슘 퀴륨 버클륨 캘리포늄 아인슈타이늄 페르뮴 ' +
+  '멘델레븀 노벨륨 로렌슘 러더포듐 더브늄 시보귬 보륨 하슘 마이트너륨 다름스타튬 뢴트게늄 코페르니슘 니호늄 플레로븀 모스코븀 리버모륨 테네신 오가네손').split(' ');
+const EN = ('Hydrogen Helium Lithium Beryllium Boron Carbon Nitrogen Oxygen Fluorine Neon Sodium Magnesium Aluminium Silicon Phosphorus Sulfur ' +
+  'Chlorine Argon Potassium Calcium Scandium Titanium Vanadium Chromium Manganese Iron Cobalt Nickel Copper Zinc Gallium Germanium Arsenic ' +
+  'Selenium Bromine Krypton Rubidium Strontium Yttrium Zirconium Niobium Molybdenum Technetium Ruthenium Rhodium Palladium Silver Cadmium ' +
+  'Indium Tin Antimony Tellurium Iodine Xenon Caesium Barium Lanthanum Cerium Praseodymium Neodymium Promethium Samarium Europium Gadolinium ' +
+  'Terbium Dysprosium Holmium Erbium Thulium Ytterbium Lutetium Hafnium Tantalum Tungsten Rhenium Osmium Iridium Platinum Gold Mercury ' +
+  'Thallium Lead Bismuth Polonium Astatine Radon Francium Radium Actinium Thorium Protactinium Uranium Neptunium Plutonium Americium Curium ' +
+  'Berkelium Californium Einsteinium Fermium Mendelevium Nobelium Lawrencium Rutherfordium Dubnium Seaborgium Bohrium Hassium Meitnerium ' +
+  'Darmstadtium Roentgenium Copernicium Nihonium Flerovium Moscovium Livermorium Tennessine Oganesson').split(' ');
+const MASS = [1.008,4.0026,6.94,9.0122,10.81,12.011,14.007,15.999,18.998,20.180,
+  22.990,24.305,26.982,28.085,30.974,32.06,35.45,39.948,39.098,40.078,
+  44.956,47.867,50.942,51.996,54.938,55.845,58.933,58.693,63.546,65.38,
+  69.723,72.630,74.922,78.971,79.904,83.798,85.468,87.62,88.906,91.224,
+  92.906,95.95,97,101.07,102.91,106.42,107.87,112.41,114.82,118.71,
+  121.76,127.60,126.90,131.29,132.91,137.33,138.91,140.12,140.91,144.24,
+  145,150.36,151.96,157.25,158.93,162.50,164.93,167.26,168.93,173.05,
+  174.97,178.49,180.95,183.84,186.21,190.23,192.22,195.08,196.97,200.59,
+  204.38,207.2,208.98,209,210,222,223,226,227,232.04,
+  231.04,238.03,237,244,243,247,247,251,252,257,
+  258,259,266,267,268,269,270,277,278,281,
+  282,285,286,289,290,293,294,294];
+
+const CATS = {
+  alkali:     { ko: '알칼리 금속',     col: '#ff6b6b' },
+  alkaline:   { ko: '알칼리 토금속',   col: '#ffa94d' },
+  transition: { ko: '전이 금속',       col: '#ffd43b' },
+  post:       { ko: '전이후 금속',     col: '#8ce99a' },
+  metalloid:  { ko: '준금속',          col: '#38d9a9' },
+  nonmetal:   { ko: '비금속',          col: '#74c0fc' },
+  halogen:    { ko: '할로젠',          col: '#91a7ff' },
+  noble:      { ko: '비활성 기체',     col: '#da77f2' },
+  lanthanide: { ko: '란타넘족',        col: '#f783ac' },
+  actinide:   { ko: '악티늄족',        col: '#ff8787' },
+};
+function category(Z) {
+  if ([3, 11, 19, 37, 55, 87].includes(Z)) return 'alkali';
+  if ([4, 12, 20, 38, 56, 88].includes(Z)) return 'alkaline';
+  if (Z >= 57 && Z <= 71) return 'lanthanide';
+  if (Z >= 89 && Z <= 103) return 'actinide';
+  if ([2, 10, 18, 36, 54, 86, 118].includes(Z)) return 'noble';
+  if ([9, 17, 35, 53, 85, 117].includes(Z)) return 'halogen';
+  if ([5, 14, 32, 33, 51, 52].includes(Z)) return 'metalloid';
+  if ([1, 6, 7, 8, 15, 16, 34].includes(Z)) return 'nonmetal';
+  if ((Z >= 21 && Z <= 30) || (Z >= 39 && Z <= 48) || (Z >= 72 && Z <= 80) || (Z >= 104 && Z <= 112)) return 'transition';
+  return 'post';
+}
+// 주기율표 자리 (열 1–18, 행 1–7, 란타넘족·악티늄족은 9·10행)
+function cell(Z) {
+  if (Z === 1) return [1, 1];
+  if (Z === 2) return [18, 1];
+  if (Z <= 10) return [Z <= 4 ? Z - 2 : Z + 8, 2];
+  if (Z <= 18) return [Z <= 12 ? Z - 10 : Z, 3];
+  if (Z <= 36) return [Z - 18, 4];
+  if (Z <= 54) return [Z - 36, 5];
+  if (Z <= 56) return [Z - 54, 6];
+  if (Z <= 71) return [Z - 54, 9];
+  if (Z <= 86) return [Z - 68, 6];
+  if (Z <= 88) return [Z - 86, 7];
+  if (Z <= 103) return [Z - 86, 10];
+  return [Z - 100, 7];
+}
+// 전자 배치 (쌓음 원리 + 알려진 예외)
+const ORB = ['1s','2s','2p','3s','3p','4s','3d','4p','5s','4d','5p','6s','4f','5d','6p','7s','5f','6d','7p'];
+const CAP = { s: 2, p: 6, d: 10, f: 14 };
+const EXC = { 24: [['4s','3d',1]], 29: [['4s','3d',1]], 41: [['5s','4d',1]], 42: [['5s','4d',1]], 44: [['5s','4d',1]],
+  45: [['5s','4d',1]], 46: [['5s','4d',2]], 47: [['5s','4d',1]], 57: [['4f','5d',1]], 58: [['4f','5d',1]], 64: [['4f','5d',1]],
+  78: [['6s','5d',1]], 79: [['6s','5d',1]], 89: [['5f','6d',1]], 90: [['5f','6d',2]], 91: [['5f','6d',1]], 92: [['5f','6d',1]],
+  93: [['5f','6d',1]], 96: [['5f','6d',1]], 103: [['6d','7p',1]] };
+function config(Z) {
+  const c = {}; let left = Z;
+  for (const o of ORB) { if (!left) break; const k = Math.min(CAP[o[1]], left); c[o] = k; left -= k; }
+  for (const [a, b, k] of EXC[Z] || []) { c[a] = (c[a] || 0) - k; c[b] = (c[b] || 0) + k; }
+  return c;
+}
+const LS = 'spdf';
+const sortOrb = (a, b) => (+a[0] - +b[0]) || (LS.indexOf(a[1]) - LS.indexOf(b[1]));
+const SUP = n => String(n).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+function configString(Z) {
+  const c = config(Z);
+  const nobles = [2, 10, 18, 36, 54, 86].filter(n => n < Z);
+  let core = null, cc = {};
+  if (nobles.length) { core = nobles[nobles.length - 1]; cc = config(core); }
+  const parts = Object.keys(c).filter(o => c[o] > 0 && c[o] !== (cc[o] || 0)).sort(sortOrb).map(o => o + SUP(c[o]));
+  return (core ? `[${SYM[core - 1]}] ` : '') + parts.join(' ');
+}
+function shells(Z) {
+  const c = config(Z), s = [];
+  for (const o in c) { const n = +o[0]; s[n - 1] = (s[n - 1] || 0) + c[o]; }
+  return Array.from(s, v => v || 0);
+}
+const SHELL_NAME = 'KLMNOPQ';
+
+// ═══════════════════════════ 장면 ═══════════════════════════
+const canvas = document.getElementById('c');
+const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+const scene = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.012, 0.02, 0.05, 1);
+
+const TABLE_TARGET = new BABYLON.Vector3(0, -0.7, 0);
+const camera = new BABYLON.ArcRotateCamera('cam', -Math.PI / 2, Math.PI / 2 - 0.06, 18.5, TABLE_TARGET.clone(), scene);
+camera.attachControl(canvas, true);
+camera.wheelPrecision = 30;
+camera.pinchPrecision = 40;
+camera.lowerRadiusLimit = 1.6;
+camera.upperRadiusLimit = 70;
+camera.minZ = 0.05;
+camera.panningSensibility = 0;            // 오른쪽 드래그로 화면 이동은 끈다
+
+const hemi = new BABYLON.HemisphericLight('h', new BABYLON.Vector3(0.2, 1, -0.4), scene);
+hemi.intensity = 0.75; hemi.groundColor = new BABYLON.Color3(0.15, 0.17, 0.3);
+const keyL = new BABYLON.PointLight('k', new BABYLON.Vector3(-6, 8, -10), scene);
+keyL.intensity = 0.9;
+
+const glow = new BABYLON.GlowLayer('glow', scene, { mainTextureSamples: 4, blurKernelSize: 48 });
+glow.intensity = 0.9;
+
+// 별 배경
+const stars = new BABYLON.PointsCloudSystem('stars', 2, scene);
+stars.addPoints(2600, p => {
+  const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 40;
+  const s = Math.sqrt(1 - u * u);
+  p.position = new BABYLON.Vector3(r * s * Math.cos(a), r * u, r * s * Math.sin(a));
+  const b = 0.4 + Math.random() * 0.6, w = Math.random();
+  p.color = new BABYLON.Color4(b * (0.8 + 0.2 * w), b * 0.85, b, 1);
+});
+stars.buildMeshAsync().then(m => { m.isPickable = false; });
+
+// 성운 빛 몇 덩이 (배경)
+for (const [x, y, z, c, s] of [[-40, 18, 70, '#3b2a8a', 70], [45, -15, 80, '#0f4c6e', 80], [10, 30, 90, '#5a1f5e', 60]]) {
+  const p = BABYLON.MeshBuilder.CreatePlane('neb', { size: s }, scene);
+  p.position.set(x, y, z); p.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; p.isPickable = false;
+  const t = new BABYLON.DynamicTexture('nt', 256, scene, false);
+  const g = t.getContext(), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, c + 'aa'); gr.addColorStop(1, c + '00');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); t.hasAlpha = true; t.update();
+  const m = new BABYLON.StandardMaterial('nm', scene);
+  m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true; m.alpha = 0.6;
+  p.material = m;
+}
+
+// ═══════════════════════════ 주기율표 타일 ═══════════════════════════
+const tableRoot = new BABYLON.TransformNode('table', scene);
+const SP = 1.12, CURVE = 0.016;
+const STATE_FULL = { pos: new BABYLON.Vector3(0, 0, 0), rotY: 0, scale: 1 };
+const STATE_SIDE = { pos: new BABYLON.Vector3(-11.5, 0.6, 5.5), rotY: -0.78, scale: 0.5 };
+const tiles = [];
+
+function drawTile(Z) {
+  const S = 256, t = new BABYLON.DynamicTexture('tt' + Z, { width: S, height: S }, scene, true);
+  const g = t.getContext(), cat = CATS[category(Z)], col = cat.col;
+  g.clearRect(0, 0, S, S);
+  const r = 26;
+  g.beginPath(); g.roundRect(6, 6, S - 12, S - 12, r);
+  const bg = g.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#16203d'); bg.addColorStop(1, '#0a0f22');
+  g.fillStyle = bg; g.fill();
+  g.lineWidth = 7; g.strokeStyle = col; g.stroke();
+  g.fillStyle = col + '30'; g.beginPath(); g.roundRect(6, 6, S - 12, 54, [r, r, 0, 0]); g.fill();
+  g.fillStyle = '#dfe6ff'; g.font = "600 34px 'Segoe UI', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(Z, 24, 34);
+  g.textAlign = 'right'; g.font = "26px 'Segoe UI', sans-serif"; g.fillStyle = '#aeb8dc';
+  g.fillText(MASS[Z - 1] >= 100 || Number.isInteger(MASS[Z - 1]) ? MASS[Z - 1] : MASS[Z - 1].toFixed(2), S - 22, 34);
+  g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.shadowColor = col; g.shadowBlur = 22;
+  g.font = "700 104px 'Segoe UI', sans-serif"; g.fillText(SYM[Z - 1], S / 2, 132);
+  g.shadowBlur = 0; g.fillStyle = col;
+  const name = KO[Z - 1];
+  g.font = `600 ${name.length > 5 ? 26 : 32}px 'Malgun Gothic', sans-serif`; g.fillText(name, S / 2, 212);
+  t.hasAlpha = true; t.update();
+  return t;
+}
+
+const backMat = {};
+for (let Z = 1; Z <= 118; Z++) {
+  const [col, row] = cell(Z);
+  const node = new BABYLON.TransformNode('slot' + Z, scene);
+  node.parent = tableRoot;
+  const x = (col - 9.5) * SP;
+  const y = (row <= 7 ? 3.6 - (row - 1) : 3.6 - (row - 1) - 0.45) * SP + 0.3;
+  node.position.set(x, y, -CURVE * x * x);
+  node.rotation.y = Math.atan(2 * CURVE * x);            // 휘어진 벽: 타일이 가운데를 바라보게
+
+  const plane = BABYLON.MeshBuilder.CreatePlane('tile' + Z, { size: 1 }, scene);
+  const mat = new BABYLON.StandardMaterial('tm' + Z, scene);
+  const tex = drawTile(Z);
+  mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.opacityTexture = tex;
+  mat.disableLighting = true; mat.backFaceCulling = true;
+  plane.material = mat; plane.parent = node; plane.metadata = { Z };
+
+  // 빈 자리 테두리 (원소가 나가 있을 때 보이는 자리)
+  const cat = category(Z);
+  if (!backMat[cat]) {
+    const m = new BABYLON.StandardMaterial('bm' + cat, scene);
+    m.emissiveColor = BABYLON.Color3.FromHexString(CATS[cat].col).scale(0.35);
+    m.disableLighting = true; m.alpha = 0.55; backMat[cat] = m;
+  }
+  const frame = BABYLON.MeshBuilder.CreatePlane('frame' + Z, { size: 0.98 }, scene);
+  frame.material = backMat[cat]; frame.parent = node; frame.position.z = 0.04; frame.isPickable = false;
+  frame.isVisible = false;
+  tiles[Z] = { node, plane, frame, tex, hover: 0, bob: Math.random() * 6.28, base: node.position.clone() };
+}
+// 란타넘족·악티늄족 자리 표시
+for (const [row, txt] of [[6, '57–71'], [7, '89–103']]) {
+  const p = BABYLON.MeshBuilder.CreatePlane('ph', { size: 0.9 }, scene);
+  const t = new BABYLON.DynamicTexture('pht', 128, scene, true), g = t.getContext();
+  g.clearRect(0, 0, 128, 128); g.strokeStyle = '#5c6894'; g.lineWidth = 3; g.setLineDash([8, 6]);
+  g.strokeRect(6, 6, 116, 116); g.fillStyle = '#8f9bc4'; g.font = "24px 'Segoe UI'"; g.textAlign = 'center'; g.fillText(txt, 64, 72);
+  t.hasAlpha = true; t.update();
+  const m = new BABYLON.StandardMaterial('phm', scene); m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true;
+  p.material = m; p.isPickable = false; p.parent = tableRoot;
+  const x = (3 - 9.5) * SP;
+  p.position.set(x, (3.6 - (row - 1)) * SP + 0.3, -CURVE * x * x); p.rotation.y = Math.atan(2 * CURVE * x);
+}
+
+function applyTableState(a, b, k) {
+  BABYLON.Vector3.LerpToRef(a.pos, b.pos, k, tableRoot.position);
+  tableRoot.rotation.y = a.rotY + (b.rotY - a.rotY) * k;
+  tableRoot.scaling.setAll(a.scale + (b.scale - a.scale) * k);
+}
+
+// 범례
+document.getElementById('legend').innerHTML = Object.values(CATS)
+  .map(c => `<span><i style="background:${c.col}"></i>${c.ko}</span>`).join('');
+
+// ═══════════════════════════ 트윈 ═══════════════════════════
+const tweens = [];
+const ease = k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+function tween(dur, fn, e = ease) {
+  return new Promise(res => tweens.push({ t: 0, dur, fn, e, res }));
+}
+function runTweens(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    tw.t += dt;
+    const k = Math.min(1, tw.t / tw.dur);
+    tw.fn(tw.e(k), k);
+    if (k >= 1) { tweens.splice(i, 1); tw.res(); }
+  }
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+function camTo(alpha, beta, radius, target, dur) {
+  const a0 = camera.alpha, b0 = camera.beta, r0 = camera.radius, t0 = camera.target.clone();
+  // 가장 가까운 방향으로 돌도록 alpha 를 맞춘다
+  let a1 = alpha; while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI; while (a0 - a1 > Math.PI) a1 += 2 * Math.PI;
+  return tween(dur, k => {
+    stopCameraInertia();
+    // setTarget 은 현재 위치로 각·거리를 다시 계산하므로 먼저 부르고, 그다음 각·거리를 덮어쓴다
+    camera.setTarget(BABYLON.Vector3.Lerp(t0, target, k));
+    camera.alpha = lerp(a0, a1, k); camera.beta = lerp(b0, beta, k); camera.radius = lerp(r0, radius, k);
+  });
+}
+
+// ═══════════════════════════ 원자 모형 ═══════════════════════════
+const protonMat = new BABYLON.PBRMaterial('pm', scene);
+protonMat.albedoColor = new BABYLON.Color3(0.95, 0.25, 0.25); protonMat.metallic = 0.1; protonMat.roughness = 0.35;
+protonMat.emissiveColor = new BABYLON.Color3(0.25, 0.03, 0.03);
+const neutronMat = new BABYLON.PBRMaterial('nm2', scene);
+neutronMat.albedoColor = new BABYLON.Color3(0.62, 0.7, 0.85); neutronMat.metallic = 0.1; neutronMat.roughness = 0.4;
+neutronMat.emissiveColor = new BABYLON.Color3(0.05, 0.06, 0.09);
+scene.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData('https://assets.babylonjs.com/environments/environmentSpecular.env', scene);
+scene.environmentIntensity = 0.7;
+
+const electronMat = new BABYLON.StandardMaterial('em', scene);
+electronMat.emissiveColor = new BABYLON.Color3(0.35, 0.9, 1.0); electronMat.disableLighting = true;
+const ringMat = new BABYLON.StandardMaterial('rm', scene);
+ringMat.emissiveColor = new BABYLON.Color3(0.25, 0.45, 0.9); ringMat.disableLighting = true; ringMat.alpha = 0.45;
+
+let atom = null;
+function seeded(n) { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+
+function buildAtom(Z) {
+  const root = new BABYLON.TransformNode('atom', scene);
+  const A = Math.round(MASS[Z - 1]), N = Math.max(0, A - Z);
+  // ── 원자핵: 양성자(빨강)와 중성자(회청)를 공 모양으로 채움
+  const nucleus = new BABYLON.TransformNode('nucleus', scene); nucleus.parent = root;
+  const nr = 0.2;                                         // 핵자 반지름
+  const R = nr * 1.25 * Math.cbrt(Z + N);                 // 핵 반지름 (A^{1/3})
+  const pSrc = BABYLON.MeshBuilder.CreateSphere('p', { diameter: nr * 2, segments: 12 }, scene);
+  const nSrc = BABYLON.MeshBuilder.CreateSphere('n', { diameter: nr * 2, segments: 12 }, scene);
+  pSrc.material = protonMat; nSrc.material = neutronMat;
+  pSrc.parent = nSrc.parent = nucleus;
+  pSrc.isPickable = nSrc.isPickable = false;
+  const total = Z + N, ga = Math.PI * (3 - Math.sqrt(5));
+  const order = Array.from({ length: total }, (_, i) => i);
+  for (let i = total - 1; i > 0; i--) { const j = Math.floor(seeded(Z * 31 + i) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const pM = [], nM = [];
+  for (let i = 0; i < total; i++) {
+    const r = total === 1 ? 0 : (R - nr * 0.6) * Math.cbrt((i + 0.5) / total);
+    const y = 1 - 2 * (i + 0.5) / total, s = Math.sqrt(1 - y * y), th = ga * i;
+    const m = BABYLON.Matrix.Translation(r * s * Math.cos(th), r * y, r * s * Math.sin(th));
+    (order[i] < Z ? pM : nM).push(m);
+  }
+  const setThin = (mesh, arr) => {
+    if (!arr.length) { mesh.isVisible = false; return; }
+    const buf = new Float32Array(arr.length * 16);
+    arr.forEach((m, i) => m.copyToArray(buf, i * 16));
+    mesh.thinInstanceSetBuffer('matrix', buf, 16);
+  };
+  setThin(pSrc, pM); setThin(nSrc, nM);
+
+  // 핵의 은은한 빛
+  const halo = BABYLON.MeshBuilder.CreatePlane('halo', { size: R * 6 + 1 }, scene);
+  halo.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; halo.parent = root; halo.isPickable = false;
+  const ht = new BABYLON.DynamicTexture('ht', 128, scene, false), hg = ht.getContext();
+  const gr = hg.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,140,120,.55)'); gr.addColorStop(0.4, 'rgba(255,90,120,.12)'); gr.addColorStop(1, 'rgba(255,80,120,0)');
+  hg.fillStyle = gr; hg.fillRect(0, 0, 128, 128); ht.hasAlpha = true; ht.update();
+  const hm = new BABYLON.StandardMaterial('hm', scene); hm.emissiveTexture = ht; hm.opacityTexture = ht; hm.disableLighting = true;
+  hm.alphaMode = BABYLON.Engine.ALPHA_ADD; halo.material = hm;
+
+  // ── 전자 껍질: K, L, M … 궤도 고리 위를 전자가 돈다 (보어 모형)
+  const sh = shells(Z);
+  const eSrc = BABYLON.MeshBuilder.CreateSphere('e', { diameter: 0.2, segments: 10 }, scene);
+  eSrc.material = electronMat; eSrc.isVisible = false; eSrc.parent = root; eSrc.isPickable = false;
+  glow.addIncludedOnlyMesh(eSrc);
+  const electrons = [], rings = [];
+  let outer = R;
+  sh.forEach((count, s) => {
+    const rad = R + 1.35 + s * 1.15;
+    outer = rad;
+    const plane = new BABYLON.TransformNode('shell' + s, scene); plane.parent = root;
+    plane.rotation.set((seeded(Z + s * 7) - 0.5) * 1.6, seeded(Z * 3 + s) * Math.PI, (seeded(Z * 5 + s * 3) - 0.5) * 1.6);
+    const ring = BABYLON.MeshBuilder.CreateTorus('ring' + s, { diameter: rad * 2, thickness: 0.035, tessellation: 128 }, scene);
+    ring.material = ringMat; ring.parent = plane; ring.isPickable = false;
+    glow.addIncludedOnlyMesh(ring);
+    rings.push(ring);
+    for (let i = 0; i < count; i++) {
+      const e = eSrc.createInstance('e' + s + '_' + i);
+      e.parent = plane; e.isPickable = false;
+      electrons.push({ e, rad, ph: (i / count) * Math.PI * 2, w: 1.5 / Math.pow(s + 1, 0.8) });
+    }
+  });
+  // 잡기 판정용 투명 구 (원자 안쪽 절반 크기)
+  const grab = BABYLON.MeshBuilder.CreateSphere('grab', { diameter: Math.max(2.2, outer * 1.1), segments: 12 }, scene);
+  grab.visibility = 0; grab.parent = root; grab.metadata = { grab: true };
+
+  return { Z, root, nucleus, electrons, rings, outer, grab, halo, eSrc, parts: [pSrc, nSrc, eSrc, ...rings, halo] };
+}
+function setAtomFade(a, f) {
+  for (const m of a.parts) m.visibility = f;
+  for (const el of a.electrons) el.e.visibility = f;
+}
+function disposeAtom(a) {
+  glow.removeIncludedOnlyMesh(a.eSrc); a.rings.forEach(r => glow.removeIncludedOnlyMesh(r));
+  a.root.dispose(false, false);
+}
+
+// ═══════════════════════════ 상태 · 정보창 ═══════════════════════════
+let mode = 'table';             // table | moving | focus | drag | throw
+const info = document.getElementById('info'), hint = document.getElementById('hint');
+const legend = document.getElementById('legend'), title = document.getElementById('title');
+
+function showInfo(Z) {
+  const cat = CATS[category(Z)], A = Math.round(MASS[Z - 1]), sh = shells(Z);
+  info.innerHTML = `
+    <div class="head"><div class="sym" style="color:${cat.col}">${SYM[Z - 1]}</div>
+      <div><div class="nm">${KO[Z - 1]}</div><div class="en">${EN[Z - 1]}</div></div></div>
+    <span class="cat" style="background:${cat.col}">${cat.ko}</span>
+    <table>
+      <tr><td>원자 번호</td><td>${Z}</td></tr>
+      <tr><td>원자량</td><td>${MASS[Z - 1]}</td></tr>
+      <tr><td>주기 · 족</td><td>${Z >= 57 && Z <= 71 ? '6주기 · 란타넘족' : Z >= 89 && Z <= 103 ? '7주기 · 악티늄족' : cell(Z)[1] + '주기 · ' + cell(Z)[0] + '족'}</td></tr>
+      <tr><td>입자 수</td><td><span class="p">양성자 ${Z}</span> · <span class="n">중성자 ${A - Z}</span><br><span class="e">전자 ${Z}</span>
+        <span style="color:#7f8bb3">(질량수 ${A} 기준)</span></td></tr>
+      <tr><td>전자 껍질</td><td><div class="shells">${sh.map((c, i) => `<b>${SHELL_NAME[i]} ${c}</b>`).join('')}</div></td></tr>
+      <tr><td>전자 배치</td><td class="cfg">${configString(Z)}</td></tr>
+    </table>
+    <div class="how">· 빈 곳을 드래그: 원자 회전<br>· 휠: 확대 — 가까이 가면 원자핵의 양성자·중성자가 보입니다<br>
+      · 원자를 <b>잡고</b> 왼쪽의 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
+    <button id="back">주기율표로 돌려보내기</button>`;
+  document.getElementById('back').onclick = () => { if (mode === 'focus') throwAtom(towardSlot().scale(14)); };
+  info.classList.add('show');
+}
+
+// ── 원소 선택: 주기율표는 줄어들어 옆 벽으로, 원자 모형은 앞으로
+async function focusElement(Z) {
+  if (mode !== 'table') return;
+  mode = 'moving';
+  const tile = tiles[Z];
+  tile.node.computeWorldMatrix(true);
+  const start = tile.node.getAbsolutePosition().clone();
+  tile.plane.setEnabled(false); tile.frame.isVisible = true;
+  tipEl.style.opacity = 0; legend.style.opacity = 0; title.style.opacity = 0.0;
+
+  atom = buildAtom(Z);
+  atom.root.position.copyFrom(start);
+  atom.root.scaling.setAll(0.05);
+  showInfo(Z);
+  const camR = Math.max(9, atom.outer * 3.0 + 3);
+  await Promise.all([
+    tween(1.3, k => applyTableState(STATE_FULL, STATE_SIDE, k)),
+    tween(1.3, k => {
+      const p = BABYLON.Vector3.Lerp(start, BABYLON.Vector3.Zero(), k);
+      p.z -= Math.sin(Math.PI * k) * 3;                       // 앞으로 튀어나왔다가 가운데로
+      atom.root.position.copyFrom(p);
+      atom.root.scaling.setAll(lerp(0.05, 1, k));
+    }),
+    camTo(-Math.PI / 2 + 0.32, 1.25, camR, BABYLON.Vector3.Zero(), 1.3),
+  ]);
+  mode = 'focus';
+  hint.style.opacity = 1;
+}
+
+// 원자 → 자리 방향 (월드)
+function slotPos() { const t = tiles[atom.Z].node; t.computeWorldMatrix(true); return t.getAbsolutePosition().clone(); }
+function towardSlot() { return slotPos().subtract(atom.root.position).normalize(); }
+
+// ── 던지기: 원자가 날아가며 원소 카드로 바뀌어 제자리에 들어간다
+async function throwAtom(v) {
+  if (!atom) return;
+  mode = 'throw';
+  hint.style.opacity = 0; info.classList.remove('show');
+  const Z = atom.Z, tile = tiles[Z];
+  const p0 = atom.root.position.clone(), T = slotPos();
+  let vv = v.clone(); if (vv.length() > 18) vv.normalize().scaleInPlace(18);
+  const c = p0.add(vv.scale(0.28));                            // 던진 방향으로 휘었다가 자리로 꺾여 들어가는 곡선
+  const bez = k => p0.scale((1 - k) * (1 - k)).add(c.scale(2 * (1 - k) * k)).add(T.scale(k * k));
+
+  // 카드 (타일과 같은 그림) — 원자가 작아지는 동안 커지며 나타난다
+  const card = BABYLON.MeshBuilder.CreatePlane('card', { size: 1 }, scene);
+  card.material = tile.plane.material; card.isPickable = false;
+  card.rotationQuaternion = new BABYLON.Quaternion();
+  tile.node.computeWorldMatrix(true);
+  const qEnd = new BABYLON.Quaternion(), sEnd = new BABYLON.Vector3();
+  tile.node.getWorldMatrix().decompose(sEnd, qEnd, null);
+  glow.addIncludedOnlyMesh(card);
+  const spin0 = atom.root.rotation.clone();
+
+  await tween(1.05, (k, raw) => {
+    const p = bez(raw < 1 ? ease(raw) * 0.4 + raw * 0.6 : 1);
+    atom.root.position.copyFrom(p);
+    const shrink = Math.max(0, 1 - raw / 0.7);
+    atom.root.scaling.setAll(0.02 + 0.98 * shrink * shrink);
+    atom.root.rotation.set(spin0.x, spin0.y + raw * 9, spin0.z + raw * 3);   // 회전하며 빨려 들어감
+    setAtomFade(atom, Math.min(1, shrink * 1.4));
+    // 카드: 0.3 부터 나타나 자리 방향으로 돌아선다
+    const ck = Math.min(1, Math.max(0, (raw - 0.3) / 0.7));
+    card.position.copyFrom(p);
+    const fwd = camera.getForwardRay().direction;
+    const qFace = BABYLON.Quaternion.FromLookDirectionLH(fwd, BABYLON.Vector3.Up());
+    BABYLON.Quaternion.SlerpToRef(qFace, qEnd, ease(ck), card.rotationQuaternion);
+    const s = sEnd.x * (ck < 0.75 ? ck / 0.75 * 1.35 : lerp(1.35, 1, (ck - 0.75) / 0.25));
+    card.scaling.setAll(Math.max(0.001, s));
+    card.visibility = Math.min(1, ck * 2);
+  }, k => k);
+
+  disposeAtom(atom); atom = null;
+  glow.removeIncludedOnlyMesh(card); card.dispose();
+  tile.plane.setEnabled(true); tile.frame.isVisible = false;
+  // 제자리에 들어간 타일이 반짝
+  glow.addIncludedOnlyMesh(tile.plane);
+  tile.flashing = true;
+  await tween(0.45, k => { tile.plane.scaling.setAll(1 + 0.35 * Math.sin(Math.PI * k)); });
+  tile.flashing = false;
+  glow.removeIncludedOnlyMesh(tile.plane);
+
+  await Promise.all([
+    tween(1.2, k => applyTableState(STATE_SIDE, STATE_FULL, k)),
+    camTo(-Math.PI / 2, Math.PI / 2 - 0.06, 18.5, TABLE_TARGET, 1.2),
+  ]);
+  legend.style.opacity = 1; title.style.opacity = 1;
+  mode = 'table';
+}
+
+// 던지지 않고 놓으면 가운데로 되돌아온다
+function springBack() {
+  mode = 'moving';
+  const p0 = atom.root.position.clone();
+  tween(0.55, k => atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, BABYLON.Vector3.Zero(), k)))
+    .then(() => { mode = 'focus'; });
+}
+
+// ═══════════════════════════ 마우스 ═══════════════════════════
+const tipEl = document.getElementById('tip');
+let hovered = 0, downAt = null, dragPlaneN = null, dragOff = null, samples = [];
+
+function pointerRay() { return scene.createPickingRay(scene.pointerX, scene.pointerY, BABYLON.Matrix.Identity(), camera); }
+function rayPlane(ray, p0, n) {
+  const d = BABYLON.Vector3.Dot(ray.direction, n);
+  if (Math.abs(d) < 1e-6) return null;
+  const t = BABYLON.Vector3.Dot(p0.subtract(ray.origin), n) / d;
+  return ray.origin.add(ray.direction.scale(t));
+}
+
+// 캔버스 안 좌표 (CSS 픽셀)
+function localXY(ev) { const r = canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function rayAt(x, y) { return scene.createPickingRay(x, y, BABYLON.Matrix.Identity(), camera); }
+function stopCameraInertia() {
+  camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
+  camera.inertialPanningX = camera.inertialPanningY = 0;
+}
+
+// ── 원자 잡기·끌기·놓기: 창(window) 단계에서 먼저 가로채 캔버스(카메라)까지 가지 않게 한다
+let dragPid = null;
+addEventListener('pointerdown', ev => {
+  if (ev.button !== 0 || mode !== 'focus' || ev.target !== canvas) return;
+  const [x, y] = localXY(ev);
+  const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab);
+  if (!hit.hit) return;                                    // 빈 곳 → 카메라 회전
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  mode = 'drag'; dragPid = ev.pointerId;
+  stopCameraInertia();
+  canvas.style.cursor = 'grabbing';
+  dragPlaneN = camera.getForwardRay().direction.clone();
+  const p = rayPlane(rayAt(x, y), atom.root.position, dragPlaneN) || atom.root.position.clone();
+  dragOff = atom.root.position.subtract(p);
+  samples = [{ p: atom.root.position.clone(), t: performance.now() }];
+}, true);
+addEventListener('pointermove', ev => {
+  if (mode !== 'drag' || ev.pointerId !== dragPid) return;
+  ev.stopImmediatePropagation();
+  const [x, y] = localXY(ev);
+  const p = rayPlane(rayAt(x, y), atom.root.position, dragPlaneN);
+  if (p) {
+    atom.root.position.copyFrom(p.add(dragOff));
+    const now = performance.now();
+    samples.push({ p: atom.root.position.clone(), t: now });
+    while (samples.length > 2 && now - samples[0].t > 120) samples.shift();
+  }
+}, true);
+function releaseDrag(ev) {
+  if (mode !== 'drag' || ev.pointerId !== dragPid) return;
+  ev.stopImmediatePropagation();
+  dragPid = null;
+  stopCameraInertia();
+  canvas.style.cursor = 'grab';
+  let v = BABYLON.Vector3.Zero();
+  if (samples.length >= 2) {
+    const a = samples[0], b = samples[samples.length - 1], dt = Math.max(0.016, (b.t - a.t) / 1000);
+    v = b.p.subtract(a.p).scale(1 / dt);
+  }
+  const speed = v.length();
+  const toward = speed > 0 ? BABYLON.Vector3.Dot(v.normalizeToNew(), towardSlot()) : 0;
+  if (speed > 3.5 && toward > 0.25) throwAtom(v);          // 주기율표 쪽으로 던짐
+  else springBack();                                       // 아니면 가운데로
+}
+addEventListener('pointerup', releaseDrag, true);
+addEventListener('pointercancel', releaseDrag, true);
+
+// ── 주기율표: 마우스 올리기·클릭 (카메라 회전과 구분하려고 움직인 거리 확인)
+scene.onPointerObservable.add(pi => {
+  const ev = pi.event, T = BABYLON.PointerEventTypes;
+  const [x, y] = localXY(ev);
+  if (pi.type === T.POINTERMOVE) {
+    if (mode === 'table') {
+      const hit = scene.pick(x, y, m => m.metadata && m.metadata.Z);
+      const Z = hit.hit ? hit.pickedMesh.metadata.Z : 0;
+      hovered = Z;
+      canvas.style.cursor = Z ? 'pointer' : 'default';
+      if (Z) {
+        tipEl.innerHTML = `<b style="color:${CATS[category(Z)].col}">${SYM[Z - 1]}</b> ${KO[Z - 1]} · ${EN[Z - 1]} · ${Z}`;
+        tipEl.style.left = ev.clientX + 'px'; tipEl.style.top = ev.clientY + 'px'; tipEl.style.opacity = 1;
+      } else tipEl.style.opacity = 0;
+    } else if (mode === 'focus') {
+      const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab);
+      canvas.style.cursor = hit.hit ? 'grab' : 'default';
+    }
+  } else if (pi.type === T.POINTERDOWN && ev.button === 0) {
+    downAt = { x: ev.clientX, y: ev.clientY };
+  } else if (pi.type === T.POINTERUP && ev.button === 0) {
+    if (mode === 'table' && downAt && hovered && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 6) {
+      stopCameraInertia();
+      focusElement(hovered);
+    }
+    downAt = null;
+  }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'focus') throwAtom(towardSlot().scale(14)); });
+
+// ═══════════════════════════ 매 프레임 ═══════════════════════════
+let time = 0;
+scene.onBeforeRenderObservable.add(() => {
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.1);
+  time += dt;
+  runTweens(dt);
+  // 타일: 은은한 떠오름 + 마우스 올린 타일은 앞으로
+  for (let Z = 1; Z <= 118; Z++) {
+    const t = tiles[Z];
+    t.hover += ((mode === 'table' && hovered === Z ? 1 : 0) - t.hover) * Math.min(1, dt * 10);
+    t.node.position.y = t.base.y + Math.sin(time * 0.8 + t.bob) * 0.04;
+    t.node.position.z = t.base.z - t.hover * 0.6;
+    if (!t.flashing) t.plane.scaling.x = t.plane.scaling.y = 1 + t.hover * 0.22;
+  }
+  // 원자: 전자 공전, 핵의 미세한 떨림
+  if (atom) {
+    for (const el of atom.electrons) {
+      const a = el.ph + time * el.w;
+      el.e.position.set(el.rad * Math.cos(a), 0, el.rad * Math.sin(a));
+    }
+    atom.nucleus.rotation.y += dt * 0.35;
+    atom.nucleus.rotation.x = Math.sin(time * 0.7) * 0.2;
+  }
+});
+
+engine.runRenderLoop(() => scene.render());
+addEventListener('resize', () => engine.resize());
+
+// 자동 확인용: ?pick=원자번호
+const q = new URLSearchParams(location.search);
+if (q.get('pick')) setTimeout(() => focusElement(+q.get('pick')), 600);
+</script>
+</body>
+</html>
