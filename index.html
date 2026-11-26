@@ -44,6 +44,14 @@
   #tools button { font: 13px inherit; font-family: inherit; color: #e8ecff; padding: 8px 13px; cursor: pointer; }
   #tools button:hover { filter: brightness(1.25); }
   #tools button.off { opacity: .55; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 5;
+           background: radial-gradient(ellipse at center, rgba(20,24,60,.35), rgba(0,0,0,.55)); transition: opacity .6s; }
+  #start .box { padding: 28px 38px; text-align: center; }
+  #start h2 { margin: 0 0 8px; font-size: 28px; letter-spacing: .05em; }
+  #start p { margin: 0 0 18px; color: #b9c3e6; font-size: 14px; line-height: 1.6; }
+  #start button { font-size: 18px; font-family: inherit; padding: 12px 34px; border: 0; border-radius: 14px; cursor: pointer; color: #fff;
+                  background: linear-gradient(135deg, #ff5f6d, #ffc371 40%, #3ddc84 70%, #4d8bff); box-shadow: 0 6px 30px rgba(120,160,255,.35); }
+  #start button:hover { filter: brightness(1.12); transform: translateY(-1px); }
   #hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 9px 16px; font-size: 13px;
           opacity: 0; transition: opacity .5s; pointer-events: none; }
 </style>
@@ -54,7 +62,10 @@
 <div id="legend" class="glass"></div>
 <div id="tip" class="glass"></div>
 <div id="info" class="glass"></div>
-<div id="tools"><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">💡 서치라이트</button></div>
+<div id="start"><div class="glass box"><h2>3D 주기율표</h2>
+  <p>정육면체 118개가 사방에서 날아와 주기율표를 쌓습니다.<br>그런데 몇몇은 자리를 착각한 모양인데…? (효과음이 납니다)</p>
+  <button id="go">▶ 시작</button></div></div>
+<div id="tools"><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
 <div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
 
 <script>
@@ -253,6 +264,48 @@ const SFX = {
     [783.99, 1046.5, 1318.5].forEach((f, i) => bell(f, t + 0.08 + i * 0.05, 0.08, 1.8));
     hiss(t + 0.08, 1.2, { gain: 0.05, f0: 7000, f1: 11000, type: 'highpass', a: 0.1 });
   },
+  _knock: 0,
+  knock(Z) {                                               // 정육면체가 제자리에 탁
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    if (t - this._knock < 0.035) return; this._knock = t;
+    tone(260 + (Z % 12) * 22, t, 0.1, { type: 'triangle', gain: 0.09, f1: 110, a: 0.002 });
+    hiss(t, 0.035, { gain: 0.07, f0: 2600, f1: 1900, q: 2, a: 0.001 });
+  },
+  swell() {                                                // 시작: 몰려오는 바람
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    hiss(t, 3.2, { gain: 0.16, f0: 180, f1: 2400, q: 0.7, a: 1.6 });
+    tone(55, t, 3.4, { gain: 0.1, a: 1.2 });
+  },
+  thwack() {                                               // 퍽!
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(130, t, 0.3, { gain: 0.65, f1: 38, a: 0.001 });
+    hiss(t, 0.14, { gain: 0.6, f0: 2000, f1: 500, q: 0.8, a: 0.001 });
+    tone(950, t, 0.06, { type: 'square', gain: 0.07, f1: 260, a: 0.001 });
+  },
+  yelp() {                                                 // 날아가며 "으아아~" (슬라이드 휘슬)
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    const o = AC.ctx.createOscillator(), g = AC.ctx.createGain(), lfo = AC.ctx.createOscillator(), lg = AC.ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(520, t + 0.03); o.frequency.exponentialRampToValueAtTime(1700, t + 0.45);
+    o.frequency.exponentialRampToValueAtTime(700, t + 0.8);
+    lfo.frequency.value = 9; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+    env(g, t + 0.03, 0.03, 0.13, 0.85); o.connect(g); g.connect(AC.out);
+    o.start(t); lfo.start(t); o.stop(t + 0.95); lfo.stop(t + 0.95);
+  },
+  dizzy() {                                                // 빙글빙글 (머리 위 새소리)
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    for (let i = 0; i < 7; i++) tone(2300 + (i % 2) * 450, t + i * 0.11, 0.08, { gain: 0.045, f1: 2900 + (i % 2) * 300, a: 0.005 });
+    tone(420, t, 0.8, { type: 'triangle', gain: 0.05, f1: 260, a: 0.05 });
+  },
+  hop(i) {                                                 // 허겁지겁 종종걸음
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(620 + (i % 5) * 70, t, 0.07, { type: 'triangle', gain: 0.07, f1: 900 + (i % 5) * 70, a: 0.002 });
+  },
+  home() {                                                 // 겨우 제자리에 쏙 (안도)
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(200, t, 0.22, { gain: 0.32, f1: 60, a: 0.002 });
+    bell(1046.5, t + 0.05, 0.08, 1.1); bell(1318.5, t + 0.13, 0.07, 1.2);
+    tone(700, t + 0.2, 0.35, { type: 'sine', gain: 0.05, f1: 520, a: 0.03 });     // 휴~
+  },
   boing() {                                                // 던지지 않고 놓음: 되돌아오는 소리
     if (!this.ready()) return; const t = AC.ctx.currentTime;
     tone(330, t, 0.35, { type: 'sine', gain: 0.12, f1: 520 });
@@ -296,15 +349,16 @@ const searchlights = SL_DEF.map((d, i) => {
   return { d, light, cone, m, target: new BABYLON.Vector3() };
 });
 let showT = 1e9;                                          // 서치라이트 쇼 경과 시간 (큰 값 = 끝남)
-const SHOW_LEN = 8.5;
-function startShow() { showT = 0; }
-document.getElementById('show').onclick = () => { if (mode === 'table') startShow(); };
+// floor: 어두울 때 조명 밝기, g0–g1: 서치라이트가 가운데로 모임, u0–u1: 무대 조명이 밝아짐
+let SHOWP = { floor: 0.06, g0: 5.6, g1: 6.8, u0: 6.2, u1: 8.3, end: 8.5 };
+function startShow(p) { SHOWP = Object.assign({ floor: 0.06, g0: 5.6, g1: 6.8, u0: 6.2, u1: 8.3, end: 8.5 }, p || {}); showT = 0; }
+document.getElementById('show').onclick = () => { if (mode === 'table') startIntro(); };
 const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 function updateShow(dt) {
-  if (mode !== 'table' && showT < SHOW_LEN) showT = Math.max(showT, 7.6);   // 쇼 도중 원소를 누르면 빠르게 마무리
+  if (mode !== 'table' && mode !== 'intro' && showT < SHOWP.end) showT = Math.max(showT, SHOWP.g1 + 0.8);   // 쇼 도중 원소를 누르면 빠르게 마무리
   showT += dt;
   const T = showT;
-  const ambient = T > SHOW_LEN ? 1 : 0.06 + 0.94 * smooth(6.2, 8.3, T);     // 무대 조명이 서서히 밝아짐
+  const ambient = T > SHOWP.end ? 1 : SHOWP.floor + (1 - SHOWP.floor) * smooth(SHOWP.u0, SHOWP.u1, T);   // 무대 조명이 서서히 밝아짐
   hemi.intensity = 0.75 * ambient; keyL.intensity = 0.9 * ambient;
   const amb2 = ambient * ambient;
   for (const m of Object.values(cubeMats)) {
@@ -313,13 +367,13 @@ function updateShow(dt) {
   }
   for (const t of labelMats) t.alpha = 0.35 + 0.65 * ambient;
   searchlights.forEach((s, i) => {
-    const on = smooth(0.25 + i * 0.35, 0.45 + i * 0.35, T) * (1 - smooth(6.8, 8.3, T));
+    const on = smooth(0.25 + i * 0.35, 0.45 + i * 0.35, T) * (1 - smooth(SHOWP.g1, SHOWP.u1, T));
     s.light.intensity = 900 * on; s.m.setFloat('inten', on);
     s.cone.setEnabled(on > 0.002); s.light.setEnabled(on > 0.002);
     if (on <= 0.002) return;
     // 표 위를 리사주 곡선으로 훑다가 6초 뒤 가운데로 모인다
     const sweep = new BABYLON.Vector3(9.5 * Math.sin(T * s.d.w[0] * 1.6 + s.d.ph[0]), 0.6 + 3.8 * Math.sin(T * s.d.w[1] * 1.6 + s.d.ph[1]), 0);
-    const gather = smooth(5.6, 6.8, T);
+    const gather = smooth(SHOWP.g0, SHOWP.g1, T);
     s.target.copyFrom(BABYLON.Vector3.Lerp(sweep, new BABYLON.Vector3(0, 0.8, 0), gather));
     s.light.direction = s.target.subtract(s.light.position).normalize();
     s.cone.lookAt(s.target);
@@ -406,6 +460,46 @@ function cubeMaterial(cat) {
   return (cubeMats[cat] = m);
 }
 
+// 모서리·꼭짓점을 반지름 r 로 둥글게 깎은 정육면체 (면은 평평하게 남긴다)
+function roundedBox(name, size, r, seg = 4) {
+  const h = size / 2, a = h - r, us = [];
+  for (let i = 0; i <= seg; i++) us.push(-a - r * Math.cos(Math.PI / 2 * i / seg));
+  for (let i = seg; i >= 0; i--) us.push(a + r * Math.cos(Math.PI / 2 * i / seg));
+  const n = us.length, pos = [], nor = [], idx = [];
+  const clamp = v => Math.max(-a, Math.min(a, v));
+  for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
+    const t1 = (ax + 1) % 3, t2 = (ax + 2) % 3, base = pos.length / 3;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const v = [0, 0, 0]; v[ax] = sg * h; v[t1] = us[i]; v[t2] = us[j];
+      const inner = v.map(clamp), d = v.map((x, k) => x - inner[k]);
+      const L = Math.hypot(...d), nn = d.map(x => x / L);
+      pos.push(...inner.map((x, k) => x + nn[k] * r)); nor.push(...nn);
+    }
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) {
+      const q = [base + i * n + j, base + (i + 1) * n + j, base + (i + 1) * n + j + 1, base + i * n + j + 1];
+      for (const tri of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+        const P = k => [pos[tri[k] * 3], pos[tri[k] * 3 + 1], pos[tri[k] * 3 + 2]];
+        const [p0, p1, p2] = [P(0), P(1), P(2)];
+        const e1 = p1.map((x, k) => x - p0[k]), e2 = p2.map((x, k) => x - p0[k]);
+        const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const fn = [0, 0, 0]; fn[ax] = sg;
+        idx.push(...(cr[0] * fn[0] + cr[1] * fn[1] + cr[2] * fn[2] >= 0 ? tri : [tri[0], tri[2], tri[1]]));
+      }
+    }
+  }
+  // Babylon 의 앞면 감김 방향에 맞춘다: 계산된 법선이 바깥을 보지 않으면 모든 삼각형을 뒤집는다
+  const test = new Array(pos.length).fill(0);
+  BABYLON.VertexData.ComputeNormals(pos, idx, test);
+  const mid = (Math.floor(n / 2) * n + Math.floor(n / 2)) * 3;
+  if (test[mid] * nor[mid] + test[mid + 1] * nor[mid + 1] + test[mid + 2] * nor[mid + 2] < 0)
+    for (let k = 0; k < idx.length; k += 3) { const tmp = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = tmp; }
+  const vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.indices = idx;
+  const m = new BABYLON.Mesh(name, scene); vd.applyToMesh(m);
+  return m;
+}
+const cubeSrc = roundedBox('cubeSrc', CUBE, 0.075, 4);
+cubeSrc.setEnabled(false);
+
 const backMat = {};
 for (let Z = 1; Z <= 118; Z++) {
   const [col, row] = cell(Z);
@@ -418,9 +512,9 @@ for (let Z = 1; Z <= 118; Z++) {
 
   const cat = category(Z);
   const body = new BABYLON.TransformNode('body' + Z, scene); body.parent = node;
-  const cube = BABYLON.MeshBuilder.CreateBox('cube' + Z, { size: CUBE }, scene);
+  const cube = cubeSrc.clone('cube' + Z); cube.setEnabled(true);
   cube.material = cubeMaterial(cat); cube.parent = body; cube.metadata = { Z };
-  const label = BABYLON.MeshBuilder.CreatePlane('label' + Z, { size: CUBE * 0.98 }, scene);
+  const label = BABYLON.MeshBuilder.CreatePlane('label' + Z, { size: CUBE * 0.96 }, scene);
   const lm = new BABYLON.StandardMaterial('lm' + Z, scene);
   const tex = drawLabel(Z);
   lm.diffuseTexture = tex; lm.emissiveTexture = tex; lm.opacityTexture = tex; lm.disableLighting = true;
@@ -815,6 +909,182 @@ scene.onPointerObservable.add(pi => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'focus') throwAtom(towardSlot().scale(14)); });
 
+// ═══════════════════════════ 처음 장면: 날아와 쌓이는 정육면체와 자리 다툼 ═══════════════════════════
+// 위치는 주기율표(tableRoot) 공간, 회전은 그 공간의 오일러 각으로 계산한 뒤 각 정육면체의 자리(node) 기준으로 바꿔 넣는다.
+const INTRO = { on: false, t: 0, end: 0, plans: {}, events: [], fx: [] };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const V3 = (x, y, z) => new BABYLON.Vector3(x, y, z);
+const ONE = V3(1, 1, 1);
+const slotW = Z => tiles[Z].base.clone();
+const yawOf = Z => tiles[Z].node.rotation.y;
+const easeOutK = k => 1 - Math.pow(1 - k, 2.4);
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+function bez3(a, b, c, d, k) { const u = 1 - k; return a.scale(u * u * u).add(b.scale(3 * u * u * k)).add(c.scale(3 * u * k * k)).add(d.scale(k * k * k)); }
+function seg(t0, dur, f) { return { t0, t1: t0 + dur, f }; }
+
+function fly(t0, dur, S, P, yaw, { spin = null, front = 3, up = 2, linear = false } = {}) {
+  spin = spin || V3(rnd(-1, 1) * 7, rnd(-1, 1) * 7, rnd(-1, 1) * 5);
+  const C1 = S.add(P.subtract(S).scale(0.35)).add(V3(0, up, 0)), C2 = P.add(V3(0, 0, -front));
+  return seg(t0, dur, k => { const e = linear ? Math.pow(k, 1.25) : easeOutK(k);
+    return { p: bez3(S, C1, C2, P, e), r: V3(spin.x * (1 - e), yaw + spin.y * (1 - e), spin.z * (1 - e)), s: ONE }; });
+}
+function land(t0, dur, P, yaw, amt = 0.25) {                 // 찌그러졌다가 통통 튀며 자리 잡기
+  return seg(t0, dur, k => { const w = Math.sin(k * Math.PI * 2.5) * Math.exp(-4 * k) * amt;
+    return { p: P.add(V3(0, -w * 0.35, 0)), r: V3(0, yaw, 0), s: V3(1 + w * 0.6, 1 - w, 1 + w * 0.6) }; });
+}
+function hold(t0, dur, P, yaw, smug = true) {               // 남의 자리에서 의기양양 까딱까딱
+  return seg(t0, dur, (k, lt) => ({ p: P.add(V3(0, smug ? Math.abs(Math.sin(lt * 7)) * 0.06 : 0, 0)),
+    r: V3(0, yaw, smug ? Math.sin(lt * 6) * 0.14 : 0), s: ONE }));
+}
+function flung(t0, dur, A, B, h, spin) {                    // 퍽! 맞고 빙글빙글 날아감
+  return seg(t0, dur, k => { const p = BABYLON.Vector3.Lerp(A, B, k); p.y += h * 4 * k * (1 - k);
+    return { p, r: V3(spin.x * k, spin.y * k, spin.z * k), s: ONE }; });
+}
+function dizzy(t0, dur, L, yaw, r0) {                       // 땅에 떨어져 어질어질
+  r0 = V3(wrapA(r0.x), wrapA(r0.y), wrapA(r0.z));
+  return seg(t0, dur, (k, lt) => { const a = (1 - k) * 0.38, b = 1 - Math.pow(1 - Math.min(1, k / 0.25), 3);
+    return { p: L.add(V3(0, Math.abs(Math.sin(lt * 9)) * 0.12 * (1 - k), 0)),
+      r: V3(r0.x * (1 - b) + Math.sin(lt * 11) * a, yaw + r0.y * (1 - b), r0.z * (1 - b) + Math.cos(lt * 11) * a), s: ONE }; });
+}
+function hop(t0, dur, A, B, h, yaw) {                       // 종종걸음 한 걸음
+  const dx = B.x - A.x;
+  return seg(t0, dur, k => { const p = BABYLON.Vector3.Lerp(A, B, k); p.y += h * 4 * k * (1 - k);
+    const st = 0.2 * Math.max(0, 1 - Math.abs(k - 0.5) * 2.2);
+    return { p, r: V3(0, yaw, -Math.sign(dx) * 0.28 * Math.sin(Math.PI * k)), s: V3(1 - st * 0.4, 1 + st, 1 - st * 0.4) }; });
+}
+
+// 글자 효과 (퍽!, ?!, 허겁지겁)
+function textFx(txt, col) {
+  const t = new BABYLON.DynamicTexture('fx', { width: 512, height: 256 }, scene, true), g = t.getContext();
+  g.clearRect(0, 0, 512, 256);
+  let fs = 160; g.font = `900 ${fs}px 'Malgun Gothic', sans-serif`;
+  const w = g.measureText(txt).width; if (w > 460) { fs = Math.floor(fs * 460 / w); g.font = `900 ${fs}px 'Malgun Gothic', sans-serif`; }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.lineWidth = 20; g.strokeStyle = '#140a26'; g.strokeText(txt, 256, 134); g.fillStyle = col; g.fillText(txt, 256, 134);
+  t.hasAlpha = true; t.update();
+  const m = new BABYLON.StandardMaterial('fxm', scene);
+  m.diffuseTexture = t; m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true; m.backFaceCulling = false;
+  const p = BABYLON.MeshBuilder.CreatePlane('fxp', { width: 1.9, height: 0.95 }, scene);
+  p.material = m; p.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; p.isPickable = false; p.renderingGroupId = 1;
+  p.setEnabled(false);
+  return p;
+}
+function addFx(t0, dur, txt, col, { Z = 0, pos = null, size = 1, rise = 0 } = {}) {
+  INTRO.fx.push({ t0, t1: t0 + dur, mesh: textFx(txt, col), Z, pos, size, rise });
+}
+
+// 자리 다툼 세 장면: x 가 y 의 자리에 먼저 들어가 있다가, y 가 옆에서 날아와 들이받는다
+const GAGS = [
+  { x: 2,  y: 1,  hit: 3.4, from: V3(-1, 0.15, 0) },        // 헬륨이 수소 자리에 → 수소가 왼쪽에서 퍽
+  { x: 26, y: 11, hit: 5.3, from: V3(-1, -0.3, 0) },        // 철이 나트륨 자리에
+  { x: 92, y: 10, hit: 7.2, from: V3(1, 0.5, 0) },          // 우라늄이 네온 자리에
+];
+function buildIntro() {
+  const P = INTRO.plans = {}; INTRO.events = [];
+  INTRO.fx.forEach(f => f.mesh.dispose(false, true)); INTRO.fx = [];
+  const ev = (t, fn) => INTRO.events.push({ t, fn });
+  const gx = new Set(GAGS.map(g => g.x)), gy = new Set(GAGS.map(g => g.y));
+  let end = 0;
+  for (let Z = 1; Z <= 118; Z++) {
+    if (gx.has(Z) || gy.has(Z)) continue;
+    const a = rnd(0, Math.PI * 2);
+    const S = V3(Math.cos(a) * rnd(15, 21), Math.sin(a) * rnd(10, 14), rnd(-5, 9));
+    const t0 = rnd(0.15, 3.0), dur = rnd(0.95, 1.5), B = slotW(Z), yaw = yawOf(Z);
+    P[Z] = [fly(t0, dur, S, B, yaw), land(t0 + dur, 0.45, B, yaw, 0.22)];
+    ev(t0 + dur, () => SFX.knock(Z));
+    end = Math.max(end, t0 + dur + 0.45);
+  }
+  for (const g of GAGS) {
+    const Py = slotW(g.y), Px = slotW(g.x), yawY = yawOf(g.y), yawX = yawOf(g.x);
+    // ① 사기꾼 x: 위에서 내려와 남의 자리에 쏙, 의기양양
+    const tIn = g.hit - 1.8;
+    const planX = [fly(tIn - 1.1, 1.1, V3(Py.x + rnd(-4, 4), 13, rnd(-2, 3)), Py, yawY),
+                   land(tIn, 0.4, Py, yawY), hold(tIn + 0.4, g.hit - tIn - 0.4, Py, yawY)];
+    ev(tIn, () => SFX.knock(g.x));
+    // ② 주인 y: 옆에서 쏜살같이 날아와 들이받고, 충격에 찌그러졌다 자리 잡음
+    const Sy = Py.add(g.from.normalizeToNew().scale(15)).add(V3(0, 0, -1.2));
+    P[g.y] = [fly(g.hit - 0.7, 0.7, Sy, Py, yawY, { linear: true, front: 0.4, up: 0.3, spin: V3(0, 0, 0) }),
+              land(g.hit, 0.8, Py, yawY, 0.5)];
+    // ③ 퍽! x 가 빙글빙글 날아가 앞쪽 바닥에 떨어진다
+    const away = g.from.scale(-1).normalize();
+    const L = Py.add(away.scale(3.0)).add(V3(0, -0.8, -2.3));
+    const spin = V3(rnd(7, 10), rnd(5, 8), rnd(9, 13)), fd = 0.75, dz = 0.95;
+    planX.push(flung(g.hit, fd, Py, L, 2.4, spin), dizzy(g.hit + fd, dz, L, yawX, spin));
+    ev(g.hit, () => { SFX.thwack(); SFX.yelp(); });
+    addFx(g.hit, 0.75, '퍽!', '#ffd23f', { pos: Py.add(V3(0, 0.25, -0.9)), size: 1.25, rise: 0.25 });
+    ev(g.hit + fd, () => { SFX.knock(g.x); SFX.dizzy(); });
+    addFx(g.hit + fd, dz, '?!', '#ff6b6b', { Z: g.x, size: 0.75 });
+    // ④ 허겁지겁: 엉뚱한 쪽으로 한 걸음 → 멈칫 → 종종걸음으로 제자리 앞까지 → 펄쩍 뛰어 쏙
+    let t = g.hit + fd + dz, cur = L;
+    const back = cur.subtract(Px); back.y = 0; back.z = 0;
+    const wrong = cur.add(back.normalize().scale(1.1));
+    planX.push(hop(t, 0.2, cur, wrong, 0.4, yawX)); ev(t, () => SFX.hop(0)); t += 0.2;
+    planX.push(hold(t, 0.28, wrong, yawX, false)); t += 0.28;
+    const tRun = t, front = Px.add(V3(0, 0, -1.3));
+    const n = Math.max(3, Math.ceil(BABYLON.Vector3.Distance(wrong, front) / 1.25));
+    for (let i = 1; i <= n; i++) {
+      const A = BABYLON.Vector3.Lerp(wrong, front, (i - 1) / n), B = BABYLON.Vector3.Lerp(wrong, front, i / n);
+      planX.push(hop(t, 0.16, A, B, 0.45, yawX)); ev(t, () => SFX.hop(i)); t += 0.16;
+    }
+    addFx(tRun, t - tRun + 0.1, '허겁지겁', '#7fe3ff', { Z: g.x, size: 0.85 });
+    planX.push(hop(t, 0.34, front, Px, 0.9, yawX)); t += 0.34;
+    planX.push(land(t, 0.55, Px, yawX, 0.35)); ev(t, () => SFX.home());
+    P[g.x] = planX;
+    end = Math.max(end, t + 0.55, g.hit + 0.8);
+  }
+  INTRO.end = end;
+}
+function applyIntro() {
+  const T = INTRO.t;
+  for (let Z = 1; Z <= 118; Z++) {
+    const plan = INTRO.plans[Z], tl = tiles[Z];
+    if (!plan) continue;
+    if (T < plan[0].t0) { tl.body.setEnabled(false); continue; }
+    tl.body.setEnabled(true);
+    let sg = plan[plan.length - 1], k = 1;
+    for (const x of plan) if (T < x.t1) { sg = x; k = (T - x.t0) / (x.t1 - x.t0); break; }
+    const o = sg.f(Math.min(1, Math.max(0, k)), T - sg.t0);
+    const th = tl.node.rotation.y, c = Math.cos(th), sn = Math.sin(th), d = o.p.subtract(tl.node.position);
+    tl.body.position.set(c * d.x - sn * d.z, d.y, sn * d.x + c * d.z);
+    tl.body.rotation.set(o.r.x, o.r.y - th, o.r.z);
+    tl.body.scaling.copyFrom(o.s);
+  }
+  for (const e of INTRO.events) if (!e.done && T >= e.t) { e.done = true; e.fn(); }
+  for (const f of INTRO.fx) {
+    const k = (T - f.t0) / (f.t1 - f.t0);
+    f.mesh.setEnabled(k >= 0 && k <= 1);
+    if (k < 0 || k > 1) continue;
+    const pop = k < 0.15 ? 0.3 + 0.85 * (k / 0.15) : k < 0.25 ? 1.15 - 0.15 * ((k - 0.15) / 0.1) : 1;
+    f.mesh.scaling.setAll(f.size * pop);
+    f.mesh.visibility = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
+    if (f.Z) f.mesh.position.copyFrom(tiles[f.Z].body.getAbsolutePosition().add(V3(0, 0.85, -0.4)));
+    else f.mesh.position.copyFrom(f.pos.add(V3(0, f.rise * k, 0)));
+  }
+}
+function startIntro() {
+  if (mode !== 'table') return;
+  mode = 'intro';
+  tableRoot.setEnabled(true);
+  applyTableState(STATE_FULL, STATE_FULL, 1);
+  buildIntro();
+  INTRO.t = 0; INTRO.on = true;
+  for (let Z = 1; Z <= 118; Z++) tiles[Z].body.setEnabled(false);
+  legend.style.opacity = 0; title.style.opacity = 0; tipEl.style.opacity = 0;
+  const E = INTRO.end;
+  startShow({ floor: 0.4, g0: E - 0.6, g1: E + 0.6, u0: E - 0.3, u1: E + 1.5, end: E + 1.7 });
+  SFX.swell();
+}
+function finishIntro() {
+  INTRO.on = false;
+  for (let Z = 1; Z <= 118; Z++) {
+    const b = tiles[Z].body;
+    b.setEnabled(true); b.position.setAll(0); b.rotation.setAll(0); b.scaling.setAll(1);
+  }
+  INTRO.fx.forEach(f => f.mesh.dispose(false, true)); INTRO.fx = [];
+  legend.style.opacity = 1; title.style.opacity = 1;
+  mode = 'table';
+}
+
 // ═══════════════════════════ 매 프레임 ═══════════════════════════
 let time = 0;
 scene.onBeforeRenderObservable.add(() => {
@@ -828,7 +1098,12 @@ scene.onBeforeRenderObservable.add(() => {
     t.hover += ((mode === 'table' && hovered === Z ? 1 : 0) - t.hover) * Math.min(1, dt * 10);
     t.node.position.y = t.base.y + Math.sin(time * 0.8 + t.bob) * 0.04;
     t.node.position.z = t.base.z - t.hover * 0.6;
-    if (!t.flashing) t.body.scaling.setAll(1 + t.hover * 0.18);
+    if (!t.flashing && !INTRO.on) t.body.scaling.setAll(1 + t.hover * 0.18);
+  }
+  if (INTRO.on) {
+    INTRO.t += dt;
+    applyIntro();
+    if (INTRO.t > INTRO.end + 0.05) finishIntro();
   }
   // 원자: 전자 공전, 핵의 미세한 떨림
   if (atom) {
@@ -841,13 +1116,26 @@ scene.onBeforeRenderObservable.add(() => {
   }
 });
 
-startShow();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
 
-// 자동 확인용: ?pick=원자번호
+// 시작 화면: 클릭해야 브라우저가 소리를 허락하므로 버튼으로 시작한다
+// 자동 확인용: ?skip=1 (바로 주기율표), ?pick=원자번호
 const q = new URLSearchParams(location.search);
-if (q.get('pick')) setTimeout(() => focusElement(+q.get('pick')), 600);
+const startEl = document.getElementById('start');
+if (q.get('skip') || q.get('pick')) {
+  startEl.remove();
+  startShow();
+  if (q.get('pick')) setTimeout(() => focusElement(+q.get('pick')), 600);
+} else {
+  tableRoot.setEnabled(false);
+  legend.style.opacity = 0; title.style.opacity = 0;
+  document.getElementById('go').onclick = () => {
+    audio();
+    startEl.style.opacity = 0; setTimeout(() => startEl.remove(), 600);
+    startIntro();
+  };
+}
 </script>
 </body>
 </html>
