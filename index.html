@@ -251,10 +251,32 @@ const SFX = {
     tone(98, t, 1.6, { gain: 0.16, a: 0.08 }); tone(147, t, 1.6, { gain: 0.08, a: 0.08 });
     hiss(t, 0.6, { gain: 0.06, f0: 6000, f1: 9000, type: 'highpass', a: 0.05 });
   },
-  throwIt(speed = 10) {                                    // 던짐: 짧게 내려가는 바람 소리
-    if (!this.ready()) return; const t = AC.ctx.currentTime, k = Math.min(1.5, speed / 12);
-    hiss(t, 0.55, { gain: 0.3 * k + 0.1, f0: 3200, f1: 350, q: 2.2, a: 0.02 });
-    tone(600, t, 0.4, { type: 'triangle', gain: 0.05, f1: 180 });
+  throwIt(speed = 10, dur = 1.15) {                        // 던짐: 도플러로 올라갔다 내려가는 바람 + 상승 휘파람 + 반짝이 꼬리
+    if (!this.ready()) return; const ctx = AC.ctx, t = ctx.currentTime, k = Math.min(1.5, speed / 12);
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = AC.noise; src.loop = true; f.type = 'bandpass'; f.Q.value = 1.3;
+    f.frequency.setValueAtTime(380, t); f.frequency.exponentialRampToValueAtTime(3800, t + dur * 0.6);
+    f.frequency.exponentialRampToValueAtTime(520, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * k + 0.2, t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.1);
+    src.connect(f); f.connect(g); g.connect(AC.out); src.start(t); src.stop(t + dur + 0.15);
+    tone(360, t, dur * 0.95, { type: 'sine', gain: 0.09, f1: 1500, a: 0.12 });
+    tone(180, t, dur * 0.95, { type: 'triangle', gain: 0.05, f1: 760, a: 0.12 });
+    tone(55, t, dur, { gain: 0.14, f1: 120, a: dur * 0.75 });
+    for (let i = 0; i < 12; i++) { const fr = 2200 + Math.random() * 3200; tone(fr, t + 0.06 + i * dur / 13, 0.06, { gain: 0.03, f1: fr * 1.25, a: 0.003 }); }
+  },
+  impact() {                                               // 쾅! + 금속 울림 + 쏟아지는 반짝이 + 이웃 정육면체 덜그럭 + 맺음 화음
+    if (!this.ready()) return; const t = AC.ctx.currentTime;
+    tone(120, t, 0.7, { gain: 0.85, f1: 30, a: 0.002 });
+    tone(58, t, 1.1, { gain: 0.45, a: 0.002 });
+    hiss(t, 0.3, { gain: 0.55, f0: 4200, f1: 260, q: 0.6, type: 'lowpass', a: 0.001 });
+    hiss(t, 0.08, { gain: 0.35, f0: 6000, f1: 3000, q: 1.5, a: 0.001 });
+    [1, 2.32, 4.25, 6.63, 9.38].forEach((m, i) => tone(310 * m, t + 0.005, 1.4 / (1 + i * 0.6), { gain: 0.1 / (1 + i * 0.5), a: 0.001 }));
+    for (let i = 0; i < 16; i++) { const fr = 4200 - i * 170 + Math.random() * 300; tone(fr, t + 0.06 + i * 0.035, 0.09, { gain: 0.035, f1: fr * 0.85, a: 0.002 }); }
+    for (let i = 0; i < 12; i++) { const fr = 260 + Math.random() * 560;
+      tone(fr, t + 0.07 + i * 0.05 + Math.random() * 0.02, 0.08, { type: 'triangle', gain: 0.08 * (1 - i / 13), f1: fr * 0.6, a: 0.001 }); }
+    [783.99, 1046.5, 1318.5, 1567.98].forEach((fr, i) => bell(fr, t + 0.14 + i * 0.06, 0.08, 2.0));
+    hiss(t + 0.15, 1.5, { gain: 0.06, f0: 7000, f1: 12000, type: 'highpass', a: 0.15 });
   },
   insert() {                                               // 제자리에 쏙: 쿵 + 딸깍 + 맺음 화음
     if (!this.ready()) return; const t = AC.ctx.currentTime;
@@ -741,10 +763,91 @@ function slotPos() { const t = tiles[atom.Z].node; t.computeWorldMatrix(true); r
 function towardSlot() { return slotPos().subtract(atom.root.position).normalize(); }
 
 // ── 던지기: 원자가 날아가며 원소 카드로 바뀌어 제자리에 들어간다
+// ═══════════════════════════ 던지기 연출 ═══════════════════════════
+const sparkTex = (() => {
+  const t = new BABYLON.DynamicTexture('spark', 64, scene, false), g = t.getContext();
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); t.hasAlpha = true; t.update(); return t;
+})();
+const catColor = Z => BABYLON.Color3.FromHexString(CATS[category(Z)].col);
+// 날아가는 동안 뒤로 흩날리는 빛 알갱이 꼬리
+function makeTrail(Z) {
+  const em = new BABYLON.Mesh('trailEm', scene);
+  const ps = new BABYLON.ParticleSystem('trail', 4000, scene);
+  const c = catColor(Z);
+  ps.particleTexture = sparkTex; ps.emitter = em; ps.createSphereEmitter(0.3, 1);
+  ps.color1 = new BABYLON.Color4(c.r, c.g, c.b, 1); ps.color2 = new BABYLON.Color4(0.55, 0.95, 1, 1);
+  ps.colorDead = new BABYLON.Color4(0, 0, 0, 0);
+  ps.minSize = 0.08; ps.maxSize = 0.42; ps.minLifeTime = 0.3; ps.maxLifeTime = 0.8;
+  ps.emitRate = 1400; ps.minEmitPower = 0.1; ps.maxEmitPower = 0.9; ps.updateSpeed = 0.016;
+  ps.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD; ps.gravity = BABYLON.Vector3.Zero();
+  ps.start();
+  return { em, ps, stop() { ps.stop(); setTimeout(() => { ps.dispose(); em.dispose(); }, 900); } };
+}
+// 충돌 순간 사방으로 튀는 불꽃
+function burst(pos, Z, s) {
+  const ps = new BABYLON.ParticleSystem('burst', 700, scene), c = catColor(Z);
+  ps.particleTexture = sparkTex; ps.emitter = pos.clone(); ps.createSphereEmitter(0.15 * s * 2, 1);
+  ps.color1 = new BABYLON.Color4(c.r, c.g, c.b, 1); ps.color2 = new BABYLON.Color4(1, 1, 1, 1);
+  ps.colorDead = new BABYLON.Color4(0, 0, 0, 0);
+  ps.minSize = 0.07; ps.maxSize = 0.32; ps.minLifeTime = 0.5; ps.maxLifeTime = 1.3;
+  ps.minEmitPower = 2; ps.maxEmitPower = 6.5; ps.gravity = new BABYLON.Vector3(0, -5, 0); ps.updateSpeed = 0.016;
+  ps.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD;
+  ps.emitRate = 7000; ps.start();                    // 0.09초 동안 한꺼번에 뿜고 멈춘 뒤 정리
+  setTimeout(() => { ps.emitRate = 0; }, 90);
+  setTimeout(() => ps.dispose(), 2200);
+}
+// 벽면을 따라 퍼지는 충격파 고리 두 겹 + 섬광
+function shockwave(pos, q, s, Z) {
+  const c = catColor(Z), face = q.multiply(BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, Math.PI / 2));
+  const ring = (thick, alpha, dur, grow, delay) => setTimeout(() => {
+    const r = BABYLON.MeshBuilder.CreateTorus('shock', { diameter: 1, thickness: thick, tessellation: 96 }, scene);
+    const m = new BABYLON.StandardMaterial('shm', scene);
+    m.emissiveColor = c.add(new BABYLON.Color3(0.35, 0.35, 0.35)); m.disableLighting = true; m.alphaMode = BABYLON.Engine.ALPHA_ADD;
+    r.material = m; r.isPickable = false; r.position.copyFrom(pos); r.rotationQuaternion = face;
+    glow.addIncludedOnlyMesh(r);
+    tween(dur, k => { r.scaling.set(s * (0.3 + grow * k), s * (0.3 + grow * k), s * (0.3 + grow * k)); m.alpha = alpha * (1 - k); },
+          k => 1 - Math.pow(1 - k, 3))
+      .then(() => { glow.removeIncludedOnlyMesh(r); r.dispose(); m.dispose(); });
+  }, delay);
+  ring(0.07, 1, 0.75, 7, 0);
+  ring(0.035, 0.7, 1.0, 11, 90);
+  const f = BABYLON.MeshBuilder.CreatePlane('flash', { size: 1 }, scene);
+  const fm = new BABYLON.StandardMaterial('flm', scene);
+  fm.emissiveTexture = sparkTex; fm.opacityTexture = sparkTex; fm.disableLighting = true; fm.alphaMode = BABYLON.Engine.ALPHA_ADD;
+  fm.emissiveColor = c.add(new BABYLON.Color3(0.6, 0.6, 0.6));
+  f.material = fm; f.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; f.isPickable = false; f.position.copyFrom(pos);
+  tween(0.45, k => { f.scaling.setAll(s * (1.5 + 9 * k)); fm.alpha = 1 - k; }, k => 1 - Math.pow(1 - k, 2))
+    .then(() => { f.dispose(); fm.dispose(); });
+}
+// 주변 정육면체들이 거리 순서대로 움찔하며 물결치듯 흔들림
+function ripple(Z0) {
+  const b0 = tiles[Z0].base, list = [];
+  for (let Z = 1; Z <= 118; Z++) if (Z !== Z0) list.push([tiles[Z].body, BABYLON.Vector3.Distance(tiles[Z].base, b0), Math.random() - 0.5]);
+  return tween(1.5, (k, raw) => {
+    const T = raw * 1.5;
+    for (const [b, d, r] of list) {
+      const lt = T - d * 0.065;
+      if (lt <= 0) continue;
+      const w = Math.sin(lt * 20) * 0.5 * Math.exp(-d * 0.3) * Math.exp(-lt * 3.8);
+      b.position.z = w; b.rotation.x = w * 0.7; b.rotation.z = w * r * 1.2;
+    }
+  }, k => k).then(() => { for (const [b] of list) { b.position.z = 0; b.rotation.x = 0; b.rotation.z = 0; } });
+}
+// 카메라가 짧게 덜컹
+function shake(dur = 0.45, amt = 0.035) {
+  const a0 = camera.alpha, b0 = camera.beta;
+  return tween(dur, (k, raw) => { const a = amt * (1 - raw);
+    camera.alpha = a0 + (Math.random() - 0.5) * a; camera.beta = b0 + (Math.random() - 0.5) * a; }, k => k)
+    .then(() => { camera.alpha = a0; camera.beta = b0; });
+}
+
 async function throwAtom(v) {
   if (!atom) return;
   mode = 'throw';
-  SFX.throwIt(v.length());
+  const FLY = 1.15;
+  SFX.throwIt(v.length(), FLY);
   hint.style.opacity = 0; info.classList.remove('show');
   const Z = atom.Z, tile = tiles[Z];
   const p0 = atom.root.position.clone(), T = slotPos();
@@ -763,13 +866,16 @@ async function throwAtom(v) {
   tile.node.getWorldMatrix().decompose(sEnd, qEnd, null);
   glow.addIncludedOnlyMesh(cLabel);
   const spin0 = atom.root.rotation.clone();
+  const trail = makeTrail(Z);
 
-  await tween(1.05, (k, raw) => {
+  await tween(FLY, (k, raw) => {
     const p = bez(raw < 1 ? ease(raw) * 0.4 + raw * 0.6 : 1);
     atom.root.position.copyFrom(p);
+    trail.em.position.copyFrom(p);
+    trail.ps.emitRate = 1400 * (1 - raw * 0.6);
     const shrink = Math.max(0, 1 - raw / 0.7);
     atom.root.scaling.setAll(0.02 + 0.98 * shrink * shrink);
-    atom.root.rotation.set(spin0.x, spin0.y + raw * 9, spin0.z + raw * 3);   // 회전하며 빨려 들어감
+    atom.root.rotation.set(spin0.x + raw * 4, spin0.y + raw * 14, spin0.z + raw * 5);   // 팽글팽글 돌며 빨려 들어감
     setAtomFade(atom, Math.min(1, shrink * 1.4));
     // 카드: 0.3 부터 나타나 자리 방향으로 돌아선다
     const ck = Math.min(1, Math.max(0, (raw - 0.3) / 0.7));
@@ -784,13 +890,27 @@ async function throwAtom(v) {
   }, k => k);
 
   disposeAtom(atom); atom = null;
-  SFX.insert();
+  trail.stop();
   glow.removeIncludedOnlyMesh(cLabel); card.dispose(false, false);
   tile.body.setEnabled(true); tile.frame.isVisible = false;
-  // 제자리에 들어간 정육면체가 반짝
+  // 쾅! — 충격파, 섬광, 불꽃, 이웃 정육면체 물결, 카메라 덜컹, 글로우 번쩍
+  const hitPos = T;                                  // 원자는 이미 없으므로 던질 때 구해 둔 자리 위치
+  SFX.impact();
+  shockwave(hitPos, qEnd, sEnd.x, Z);
+  burst(hitPos, Z, sEnd.x);
+  ripple(Z);
+  shake();
+  const g0 = glow.intensity;
+  tween(0.6, k => { glow.intensity = g0 + 1.6 * (1 - k); }, k => k).then(() => { glow.intensity = g0; });
+  // 제자리에 들어간 정육면체: 크게 부풀었다 통통, 흔들흔들
   glow.addIncludedOnlyMesh(tile.label);
   tile.flashing = true;
-  await tween(0.45, k => { tile.body.scaling.setAll(1 + 0.35 * Math.sin(Math.PI * k)); });
+  await tween(0.7, (k, raw) => {
+    const w = Math.exp(-raw * 4);
+    tile.body.scaling.setAll(1 + 0.55 * Math.sin(Math.PI * raw * 2.5) * w);
+    tile.body.rotation.z = Math.sin(raw * Math.PI * 5) * 0.3 * w;
+  }, k => k);
+  tile.body.scaling.setAll(1); tile.body.rotation.z = 0;
   tile.flashing = false;
   glow.removeIncludedOnlyMesh(tile.label);
 
