@@ -86,16 +86,16 @@ const MASS = [1.008,4.0026,6.94,9.0122,10.81,12.011,14.007,15.999,18.998,20.180,
   282,285,286,289,290,293,294,294];
 
 const CATS = {
-  alkali:     { ko: '알칼리 금속',     col: '#ff6b6b' },
-  alkaline:   { ko: '알칼리 토금속',   col: '#ffa94d' },
-  transition: { ko: '전이 금속',       col: '#ffd43b' },
-  post:       { ko: '전이후 금속',     col: '#8ce99a' },
-  metalloid:  { ko: '준금속',          col: '#38d9a9' },
-  nonmetal:   { ko: '비금속',          col: '#74c0fc' },
-  halogen:    { ko: '할로젠',          col: '#91a7ff' },
-  noble:      { ko: '비활성 기체',     col: '#da77f2' },
-  lanthanide: { ko: '란타넘족',        col: '#f783ac' },
-  actinide:   { ko: '악티늄족',        col: '#ff8787' },
+  alkali:     { ko: '알칼리 금속',     col: '#ff3b3b', metal: 1 },     // 빨강
+  alkaline:   { ko: '알칼리 토금속',   col: '#ff9500', metal: 1 },     // 주황
+  transition: { ko: '전이 금속',       col: '#ffd60a', metal: 1 },     // 노랑
+  post:       { ko: '전이후 금속',     col: '#3ddc4a', metal: 1 },     // 초록
+  metalloid:  { ko: '준금속',          col: '#00d1b2', metal: 0.5 },   // 청록
+  nonmetal:   { ko: '비금속',          col: '#2ea8ff', metal: 0 },     // 하늘
+  halogen:    { ko: '할로젠',          col: '#4d5bff', metal: 0 },     // 남색
+  noble:      { ko: '비활성 기체',     col: '#b05cff', metal: 0 },     // 보라
+  lanthanide: { ko: '란타넘족',        col: '#ff4fc8', metal: 1 },     // 자홍
+  actinide:   { ko: '악티늄족',        col: '#b8835a', metal: 1 },     // 갈색
 };
 function category(Z) {
   if ([3, 11, 19, 37, 55, 87].includes(Z)) return 'alkali';
@@ -205,33 +205,54 @@ for (const [x, y, z, c, s] of [[-40, 18, 70, '#3b2a8a', 70], [45, -15, 80, '#0f4
 
 // ═══════════════════════════ 주기율표 타일 ═══════════════════════════
 const tableRoot = new BABYLON.TransformNode('table', scene);
-const SP = 1.12, CURVE = 0.016;
+const SP = 1.0, CURVE = 0.012, CUBE = 0.94;   // 정육면체가 거의 맞닿게 쌓인다
 const STATE_FULL = { pos: new BABYLON.Vector3(0, 0, 0), rotY: 0, scale: 1 };
 const STATE_SIDE = { pos: new BABYLON.Vector3(-11.5, 0.6, 5.5), rotY: -0.78, scale: 0.5 };
 const tiles = [];
 
-function drawTile(Z) {
+// 정육면체 앞면에 붙는 글자 (배경 없이 글자만 — 금속 광택이 그대로 보이게)
+function drawLabel(Z) {
   const S = 256, t = new BABYLON.DynamicTexture('tt' + Z, { width: S, height: S }, scene, true);
-  const g = t.getContext(), cat = CATS[category(Z)], col = cat.col;
+  const g = t.getContext();
   g.clearRect(0, 0, S, S);
-  const r = 26;
-  g.beginPath(); g.roundRect(6, 6, S - 12, S - 12, r);
-  const bg = g.createLinearGradient(0, 0, 0, S);
-  bg.addColorStop(0, '#16203d'); bg.addColorStop(1, '#0a0f22');
-  g.fillStyle = bg; g.fill();
-  g.lineWidth = 7; g.strokeStyle = col; g.stroke();
-  g.fillStyle = col + '30'; g.beginPath(); g.roundRect(6, 6, S - 12, 54, [r, r, 0, 0]); g.fill();
-  g.fillStyle = '#dfe6ff'; g.font = "600 34px 'Segoe UI', sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText(Z, 24, 34);
-  g.textAlign = 'right'; g.font = "26px 'Segoe UI', sans-serif"; g.fillStyle = '#aeb8dc';
-  g.fillText(MASS[Z - 1] >= 100 || Number.isInteger(MASS[Z - 1]) ? MASS[Z - 1] : MASS[Z - 1].toFixed(2), S - 22, 34);
-  g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.shadowColor = col; g.shadowBlur = 22;
-  g.font = "700 104px 'Segoe UI', sans-serif"; g.fillText(SYM[Z - 1], S / 2, 132);
-  g.shadowBlur = 0; g.fillStyle = col;
+  g.lineJoin = 'round';
+  const txt = (str, x, y, font, fill, stroke, lw) => {
+    g.font = font; g.lineWidth = lw; g.strokeStyle = stroke; g.strokeText(str, x, y); g.fillStyle = fill; g.fillText(str, x, y);
+  };
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  txt(Z, 20, 32, "700 34px 'Segoe UI', sans-serif", '#ffffff', 'rgba(0,0,0,.75)', 7);
+  g.textAlign = 'right';
+  const m = MASS[Z - 1];
+  txt(m >= 100 || Number.isInteger(m) ? m : m.toFixed(2), S - 18, 32, "600 25px 'Segoe UI', sans-serif", '#f2f4ff', 'rgba(0,0,0,.7)', 6);
+  g.textAlign = 'center';
+  txt(SYM[Z - 1], S / 2, 130, "800 108px 'Segoe UI', sans-serif", '#ffffff', 'rgba(0,0,0,.8)', 12);
   const name = KO[Z - 1];
-  g.font = `600 ${name.length > 5 ? 26 : 32}px 'Malgun Gothic', sans-serif`; g.fillText(name, S / 2, 212);
+  txt(name, S / 2, 212, `700 ${name.length > 5 ? 27 : 33}px 'Malgun Gothic', sans-serif`, '#ffffff', 'rgba(0,0,0,.75)', 7);
   t.hasAlpha = true; t.update();
   return t;
+}
+
+// 분류별 재질: 금속은 광택 나는 금속, 준금속은 반금속, 비금속은 매끈한 유광(비활성 기체는 반투명)
+const cubeMats = {};
+function cubeMaterial(cat) {
+  if (cubeMats[cat]) return cubeMats[cat];
+  const info = CATS[cat], c = BABYLON.Color3.FromHexString(info.col).toLinearSpace();
+  const m = new BABYLON.PBRMaterial('cm' + cat, scene);
+  m.albedoColor = c;
+  if (info.metal === 1) {
+    m.metallic = 1; m.roughness = 0.08; m.environmentIntensity = 1.7;      // 거울 같은 금속 광택
+    m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.6; m.clearCoat.roughness = 0.02;
+    m.emissiveColor = c.scale(0.05);
+  } else if (info.metal === 0.5) {
+    m.metallic = 0.6; m.roughness = 0.22; m.environmentIntensity = 1.3; m.emissiveColor = c.scale(0.06);
+  } else {
+    m.metallic = 0; m.roughness = 0.1;
+    m.clearCoat.isEnabled = true; m.clearCoat.intensity = 1; m.clearCoat.roughness = 0.02;
+    m.emissiveColor = c.scale(0.12);
+    if (cat === 'noble') { m.alpha = 0.7; m.transparencyMode = BABYLON.PBRMaterial.PBRMATERIAL_ALPHABLEND; }
+  }
+  return (cubeMats[cat] = m);
 }
 
 const backMat = {};
@@ -242,26 +263,28 @@ for (let Z = 1; Z <= 118; Z++) {
   const x = (col - 9.5) * SP;
   const y = (row <= 7 ? 3.6 - (row - 1) : 3.6 - (row - 1) - 0.45) * SP + 0.3;
   node.position.set(x, y, -CURVE * x * x);
-  node.rotation.y = Math.atan(2 * CURVE * x);            // 휘어진 벽: 타일이 가운데를 바라보게
+  node.rotation.y = Math.atan(2 * CURVE * x);            // 휘어진 벽: 정육면체가 가운데를 바라보게
 
-  const plane = BABYLON.MeshBuilder.CreatePlane('tile' + Z, { size: 1 }, scene);
-  const mat = new BABYLON.StandardMaterial('tm' + Z, scene);
-  const tex = drawTile(Z);
-  mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.opacityTexture = tex;
-  mat.disableLighting = true; mat.backFaceCulling = true;
-  plane.material = mat; plane.parent = node; plane.metadata = { Z };
+  const cat = category(Z);
+  const body = new BABYLON.TransformNode('body' + Z, scene); body.parent = node;
+  const cube = BABYLON.MeshBuilder.CreateBox('cube' + Z, { size: CUBE }, scene);
+  cube.material = cubeMaterial(cat); cube.parent = body; cube.metadata = { Z };
+  const label = BABYLON.MeshBuilder.CreatePlane('label' + Z, { size: CUBE * 0.98 }, scene);
+  const lm = new BABYLON.StandardMaterial('lm' + Z, scene);
+  const tex = drawLabel(Z);
+  lm.diffuseTexture = tex; lm.emissiveTexture = tex; lm.opacityTexture = tex; lm.disableLighting = true;
+  label.material = lm; label.parent = body; label.position.z = -CUBE / 2 - 0.004; label.metadata = { Z };
 
   // 빈 자리 테두리 (원소가 나가 있을 때 보이는 자리)
-  const cat = category(Z);
   if (!backMat[cat]) {
     const m = new BABYLON.StandardMaterial('bm' + cat, scene);
-    m.emissiveColor = BABYLON.Color3.FromHexString(CATS[cat].col).scale(0.35);
-    m.disableLighting = true; m.alpha = 0.55; backMat[cat] = m;
+    m.emissiveColor = BABYLON.Color3.FromHexString(CATS[cat].col).scale(0.4);
+    m.disableLighting = true; m.alpha = 0.35; m.wireframe = true; backMat[cat] = m;
   }
-  const frame = BABYLON.MeshBuilder.CreatePlane('frame' + Z, { size: 0.98 }, scene);
-  frame.material = backMat[cat]; frame.parent = node; frame.position.z = 0.04; frame.isPickable = false;
+  const frame = BABYLON.MeshBuilder.CreateBox('frame' + Z, { size: CUBE }, scene);
+  frame.material = backMat[cat]; frame.parent = node; frame.isPickable = false;
   frame.isVisible = false;
-  tiles[Z] = { node, plane, frame, tex, hover: 0, bob: Math.random() * 6.28, base: node.position.clone() };
+  tiles[Z] = { node, body, cube, label, frame, hover: 0, bob: Math.random() * 6.28, base: node.position.clone() };
 }
 // 란타넘족·악티늄족 자리 표시
 for (const [row, txt] of [[6, '57–71'], [7, '89–103']]) {
@@ -273,7 +296,7 @@ for (const [row, txt] of [[6, '57–71'], [7, '89–103']]) {
   const m = new BABYLON.StandardMaterial('phm', scene); m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true;
   p.material = m; p.isPickable = false; p.parent = tableRoot;
   const x = (3 - 9.5) * SP;
-  p.position.set(x, (3.6 - (row - 1)) * SP + 0.3, -CURVE * x * x); p.rotation.y = Math.atan(2 * CURVE * x);
+  p.position.set(x, (3.6 - (row - 1)) * SP + 0.3, -CURVE * x * x - CUBE / 2); p.rotation.y = Math.atan(2 * CURVE * x);
 }
 
 function applyTableState(a, b, k) {
@@ -443,7 +466,7 @@ async function focusElement(Z) {
   const tile = tiles[Z];
   tile.node.computeWorldMatrix(true);
   const start = tile.node.getAbsolutePosition().clone();
-  tile.plane.setEnabled(false); tile.frame.isVisible = true;
+  tile.body.setEnabled(false); tile.frame.isVisible = true;
   tipEl.style.opacity = 0; legend.style.opacity = 0; title.style.opacity = 0.0;
 
   atom = buildAtom(Z);
@@ -480,14 +503,16 @@ async function throwAtom(v) {
   const c = p0.add(vv.scale(0.28));                            // 던진 방향으로 휘었다가 자리로 꺾여 들어가는 곡선
   const bez = k => p0.scale((1 - k) * (1 - k)).add(c.scale(2 * (1 - k) * k)).add(T.scale(k * k));
 
-  // 카드 (타일과 같은 그림) — 원자가 작아지는 동안 커지며 나타난다
-  const card = BABYLON.MeshBuilder.CreatePlane('card', { size: 1 }, scene);
-  card.material = tile.plane.material; card.isPickable = false;
+  // 원소 정육면체 (주기율표의 것과 같은 모양) — 원자가 작아지는 동안 커지며 나타난다
+  const card = new BABYLON.TransformNode('card', scene);
+  const cCube = tile.cube.clone('cardCube'), cLabel = tile.label.clone('cardLabel');
+  cCube.parent = cLabel.parent = card; cCube.isPickable = cLabel.isPickable = false;
+  cCube.metadata = cLabel.metadata = null;
   card.rotationQuaternion = new BABYLON.Quaternion();
   tile.node.computeWorldMatrix(true);
   const qEnd = new BABYLON.Quaternion(), sEnd = new BABYLON.Vector3();
   tile.node.getWorldMatrix().decompose(sEnd, qEnd, null);
-  glow.addIncludedOnlyMesh(card);
+  glow.addIncludedOnlyMesh(cLabel);
   const spin0 = atom.root.rotation.clone();
 
   await tween(1.05, (k, raw) => {
@@ -505,18 +530,19 @@ async function throwAtom(v) {
     BABYLON.Quaternion.SlerpToRef(qFace, qEnd, ease(ck), card.rotationQuaternion);
     const s = sEnd.x * (ck < 0.75 ? ck / 0.75 * 1.35 : lerp(1.35, 1, (ck - 0.75) / 0.25));
     card.scaling.setAll(Math.max(0.001, s));
-    card.visibility = Math.min(1, ck * 2);
+    cCube.visibility = cLabel.visibility = Math.min(1, ck * 2);
+    card.setEnabled(ck > 0);
   }, k => k);
 
   disposeAtom(atom); atom = null;
-  glow.removeIncludedOnlyMesh(card); card.dispose();
-  tile.plane.setEnabled(true); tile.frame.isVisible = false;
-  // 제자리에 들어간 타일이 반짝
-  glow.addIncludedOnlyMesh(tile.plane);
+  glow.removeIncludedOnlyMesh(cLabel); card.dispose(false, false);
+  tile.body.setEnabled(true); tile.frame.isVisible = false;
+  // 제자리에 들어간 정육면체가 반짝
+  glow.addIncludedOnlyMesh(tile.label);
   tile.flashing = true;
-  await tween(0.45, k => { tile.plane.scaling.setAll(1 + 0.35 * Math.sin(Math.PI * k)); });
+  await tween(0.45, k => { tile.body.scaling.setAll(1 + 0.35 * Math.sin(Math.PI * k)); });
   tile.flashing = false;
-  glow.removeIncludedOnlyMesh(tile.plane);
+  glow.removeIncludedOnlyMesh(tile.label);
 
   await Promise.all([
     tween(1.2, k => applyTableState(STATE_SIDE, STATE_FULL, k)),
@@ -643,7 +669,7 @@ scene.onBeforeRenderObservable.add(() => {
     t.hover += ((mode === 'table' && hovered === Z ? 1 : 0) - t.hover) * Math.min(1, dt * 10);
     t.node.position.y = t.base.y + Math.sin(time * 0.8 + t.bob) * 0.04;
     t.node.position.z = t.base.z - t.hover * 0.6;
-    if (!t.flashing) t.plane.scaling.x = t.plane.scaling.y = 1 + t.hover * 0.22;
+    if (!t.flashing) t.body.scaling.setAll(1 + t.hover * 0.18);
   }
   // 원자: 전자 공전, 핵의 미세한 떨림
   if (atom) {
