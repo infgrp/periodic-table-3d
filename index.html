@@ -258,6 +258,8 @@ const SFX = {
     tone(330, t, 0.35, { type: 'sine', gain: 0.12, f1: 520 });
   },
 };
+// 소리에서 어떤 오류가 나도 애니메이션이 멈추지 않게
+for (const k of Object.keys(SFX)) if (k !== 'ready') { const f = SFX[k]; SFX[k] = (...a) => { try { f.apply(SFX, a); } catch (e) { console.warn('sfx', k, e); } }; }
 const sndBtn = document.getElementById('snd');
 sndBtn.onclick = () => { AC.on = !AC.on; sndBtn.textContent = AC.on ? '🔊 효과음' : '🔇 효과음 끔'; sndBtn.classList.toggle('off', !AC.on); if (AC.on) audio(); };
 
