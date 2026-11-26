@@ -41,6 +41,9 @@
   #info .spd input { flex: 1; accent-color: #6fe3ff; }
   #info .spd b { font-weight: normal; color: #6fe3ff; min-width: 46px; text-align: right; font-family: Consolas, monospace; }
   #info .spd .presets { display: flex; gap: 6px; margin-top: 7px; }
+  #info .spd .emode { display: flex; gap: 6px; margin-bottom: 9px; }
+  #info .spd .emode button { margin: 0; flex: 1; padding: 6px 0; font-size: 13px; background: rgba(255,255,255,.06); opacity: .65; }
+  #info .spd .emode button.on { background: rgba(111,227,255,.25); opacity: 1; box-shadow: 0 0 0 1px #6fe3ff inset; }
   #info .spd .presets button { margin: 0; width: auto; flex: 1; padding: 4px 0; font-size: 12px; background: rgba(255,255,255,.08); }
   #info .how { margin-top: 12px; font-size: 12.5px; line-height: 1.65; color: #b9c3e6; }
   #info button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 10px; cursor: pointer; font: 14px inherit;
@@ -71,7 +74,7 @@
 <div id="start"><div class="glass box"><h2>3D 주기율표</h2>
   <p>정육면체 118개가 사방에서 날아와 주기율표를 쌓습니다.<br>그런데 몇몇은 자리를 착각한 모양인데…? 누가 착각할지는 매번 달라요. (효과음이 납니다)</p>
   <button id="go">▶ 시작</button></div></div>
-<div id="tools"><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
+<div id="tools"><button id="qual" class="glass" title="화질 (4K / HD)">🖥 4K</button><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
 <div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
 
 <script>
@@ -179,7 +182,16 @@ const SHELL_NAME = 'KLMNOPQ';
 
 // ═══════════════════════════ 장면 ═══════════════════════════
 const canvas = document.getElementById('c');
-const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
+// 화질: 4K = 화면 높이와 상관없이 세로 2160 픽셀 이상으로 그린 뒤 줄여 보여 준다 (초과 표본화)
+let QUALITY = new URLSearchParams(location.search).get('q') === 'hd' ? 'hd' : '4k';
+function applyQuality() {
+  const dpr = window.devicePixelRatio || 1, h = Math.max(1, canvas.clientHeight);
+  const lv = QUALITY === '4k' ? Math.max(0.25, Math.min(1 / dpr, h / 2160)) : 1 / dpr;
+  engine.setHardwareScalingLevel(lv);
+  engine.resize();
+}
+applyQuality();
 const scene = new BABYLON.Scene(engine);
 scene.clearColor = new BABYLON.Color4(0.012, 0.02, 0.05, 1);
 
@@ -443,9 +455,11 @@ const tiles = [];
 
 // 정육면체 앞면에 붙는 글자 (배경 없이 글자만 — 금속 광택이 그대로 보이게)
 function drawLabel(Z) {
-  const S = 256, t = new BABYLON.DynamicTexture('tt' + Z, { width: S, height: S }, scene, true);
+  const S = 256, R = 512, t = new BABYLON.DynamicTexture('tt' + Z, { width: R, height: R }, scene, true);
+  t.anisotropicFilteringLevel = 16;
   const g = t.getContext();
-  g.clearRect(0, 0, S, S);
+  g.clearRect(0, 0, R, R);
+  g.save(); g.scale(R / S, R / S);
   g.lineJoin = 'round';
   const txt = (str, x, y, font, fill, stroke, lw) => {
     g.font = font; g.lineWidth = lw; g.strokeStyle = stroke; g.strokeText(str, x, y); g.fillStyle = fill; g.fillText(str, x, y);
@@ -460,6 +474,7 @@ function drawLabel(Z) {
   txt(SYM[Z - 1], S / 2, 130, "800 108px 'Segoe UI', sans-serif", '#ffffff', 'rgba(0,0,0,.8)', 12);
   const name = KO[Z - 1];
   txt(name, S / 2, 212, `700 ${name.length > 5 ? 27 : 33}px 'Malgun Gothic', sans-serif`, '#ffffff', 'rgba(0,0,0,.75)', 7);
+  g.restore();
   t.hasAlpha = true; t.update();
   return t;
 }
@@ -525,7 +540,7 @@ function roundedBox(name, size, r, seg = 4) {
   const m = new BABYLON.Mesh(name, scene); vd.applyToMesh(m);
   return m;
 }
-const cubeSrc = roundedBox('cubeSrc', CUBE, 0.075, 4);
+const cubeSrc = roundedBox('cubeSrc', CUBE, 0.075, 7);   // 4K 에서도 모서리가 매끈하게
 cubeSrc.setEnabled(false);
 
 const backMat = {};
@@ -563,8 +578,9 @@ for (let Z = 1; Z <= 118; Z++) {
 // 란타넘족·악티늄족 자리 표시
 for (const [row, txt] of [[6, '57–71'], [7, '89–103']]) {
   const p = BABYLON.MeshBuilder.CreatePlane('ph', { size: 0.9 }, scene);
-  const t = new BABYLON.DynamicTexture('pht', 128, scene, true), g = t.getContext();
-  g.clearRect(0, 0, 128, 128); g.strokeStyle = '#5c6894'; g.lineWidth = 3; g.setLineDash([8, 6]);
+  const t = new BABYLON.DynamicTexture('pht', 512, scene, true), g = t.getContext();
+  t.anisotropicFilteringLevel = 16;
+  g.clearRect(0, 0, 512, 512); g.scale(4, 4); g.strokeStyle = '#5c6894'; g.lineWidth = 3; g.setLineDash([8, 6]);
   g.strokeRect(6, 6, 116, 116); g.fillStyle = '#8f9bc4'; g.font = "24px 'Segoe UI'"; g.textAlign = 'center'; g.fillText(txt, 64, 72);
   t.hasAlpha = true; t.update();
   const m = new BABYLON.StandardMaterial('phm', scene); m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true;
@@ -625,6 +641,67 @@ const electronMat = new BABYLON.StandardMaterial('em', scene);
 electronMat.emissiveColor = new BABYLON.Color3(0.35, 0.9, 1.0); electronMat.disableLighting = true;
 const ringMat = new BABYLON.StandardMaterial('rm', scene);
 ringMat.emissiveColor = new BABYLON.Color3(0.25, 0.45, 0.9); ringMat.disableLighting = true; ringMat.alpha = 0.45;
+const E_COL = electronMat.emissiveColor.clone(), R_COL = ringMat.emissiveColor.clone();
+
+// 전자구름: 껍질마다 전자가 있을 확률이 큰 곳에 점을 흩뿌린다 (점이 빽빽할수록 확률이 높다)
+BABYLON.Effect.ShadersStore.ecloudVertexShader = `
+precision highp float;
+attribute vec3 position; attribute vec4 color; attribute float seed;
+uniform mat4 worldViewProjection; uniform float uT, uSize, uPix;
+varying vec4 vC;
+void main() {
+  vec3 p = position + 0.045 * vec3(sin(uT * 3.1 + seed * 41.0), sin(uT * 2.6 + seed * 73.0), sin(uT * 3.7 + seed * 17.0));
+  gl_Position = worldViewProjection * vec4(p, 1.0);
+  gl_PointSize = clamp(uSize * uPix / gl_Position.w, 1.0, 64.0);
+  float tw = 0.65 + 0.35 * sin(uT * 4.0 + seed * 97.0);
+  vC = vec4(color.rgb, color.a * tw);
+}`;
+BABYLON.Effect.ShadersStore.ecloudFragmentShader = `
+precision highp float;
+varying vec4 vC; uniform float uFade;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) discard;
+  float a = smoothstep(0.5, 0.0, d);
+  gl_FragColor = vec4(vC.rgb, vC.a * a * a * uFade);
+}`;
+let EMODE = 'orbit';            // orbit (궤도 모형) | cloud (전자구름)
+function gauss(r) { const u = Math.max(1e-6, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function buildCloud(Z, root, sh, R) {
+  const mat = new BABYLON.ShaderMaterial('ecm', scene, { vertex: 'ecloud', fragment: 'ecloud' },
+    { attributes: ['position', 'color', 'seed'], uniforms: ['worldViewProjection', 'uT', 'uSize', 'uPix', 'uFade'], needAlphaBlending: true });
+  mat.pointsCloud = true; mat.backFaceCulling = false; mat.disableDepthWrite = true;
+  mat.alphaMode = BABYLON.Engine.ALPHA_ADD;
+  mat.setFloat('uT', 0); mat.setFloat('uSize', 0.085); mat.setFloat('uPix', 800); mat.setFloat('uFade', 0);
+  let k = 1; const rnd = () => seeded(Z * 1013 + (k++) * 0.7311);
+  const nodes = [], col = new BABYLON.Color3();
+  sh.forEach((count, s) => {
+    const rad = R + 1.35 + s * 1.15, n = Math.min(12000, 1000 + count * 600);
+    const pos = new Float32Array(n * 3), cols = new Float32Array(n * 4), sd = new Float32Array(n), idx = new Uint32Array(n);
+    BABYLON.Color3.HSVtoRGBToRef(188 + s * 24, 0.7, 1, col);
+    for (let i = 0; i < n; i++) {
+      // 반지름: 보어 궤도 반지름 둘레에 넓게 퍼진 분포 (안쪽 껍질일수록 좁고 진하다)
+      const r = rad * Math.exp((0.11 + 0.02 * s) * gauss(rnd));
+      const y = 2 * rnd() - 1, ph = 2 * Math.PI * rnd(), q = Math.sqrt(1 - y * y);
+      pos[i * 3] = r * q * Math.cos(ph); pos[i * 3 + 1] = r * y; pos[i * 3 + 2] = r * q * Math.sin(ph);
+      const b = 0.75 + 0.5 * rnd();
+      cols[i * 4] = Math.min(1, col.r * b); cols[i * 4 + 1] = Math.min(1, col.g * b); cols[i * 4 + 2] = Math.min(1, col.b * b);
+      cols[i * 4 + 3] = (0.38 + 0.3 * rnd()) * Math.min(1.6, 0.6 + count / 8);
+      sd[i] = rnd(); idx[i] = i;
+    }
+    const node = new BABYLON.TransformNode('cloudN' + s, scene); node.parent = root;
+    node.rotation.set((seeded(Z + s * 11) - 0.5) * 0.8, 0, (seeded(Z * 7 + s) - 0.5) * 0.8);
+    const m = new BABYLON.Mesh('cloud' + s, scene); m.parent = node;
+    m.setVerticesData(BABYLON.VertexBuffer.PositionKind, pos, false);
+    m.setVerticesData(BABYLON.VertexBuffer.ColorKind, cols, false, 4);
+    m.setVerticesData('seed', sd, false, 1);
+    m.setIndices(idx);
+    m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.hasVertexAlpha = true;
+    m.setEnabled(false);
+    nodes.push({ node, mesh: m, w: 0.45 / Math.pow(s + 1, 0.8) });
+  });
+  return { mat, nodes };
+}
 
 let atom = null;
 function seeded(n) { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
@@ -695,15 +772,30 @@ function buildAtom(Z) {
   const grab = BABYLON.MeshBuilder.CreateSphere('grab', { diameter: Math.max(2.2, outer * 1.1), segments: 12 }, scene);
   grab.visibility = 0; grab.parent = root; grab.metadata = { grab: true };
 
-  return { Z, root, nucleus, electrons, rings, outer, grab, halo, eSrc, parts: [pSrc, nSrc, eSrc, ...rings, halo] };
+  const cloud = buildCloud(Z, root, sh, R);
+  const a = { Z, root, nucleus, electrons, rings, outer, grab, halo, eSrc, cloud, fade: 1, cloudK: EMODE === 'cloud' ? 1 : 0,
+    core: [pSrc, nSrc, halo], orbit: [eSrc, ...rings] };
+  applyAtomVis(a);
+  return a;
 }
-function setAtomFade(a, f) {
-  for (const m of a.parts) m.visibility = f;
-  for (const el of a.electrons) el.e.visibility = f;
+// 원자 전체 투명도(fade)와 궤도↔전자구름 전환(cloudK)을 함께 반영
+function applyAtomVis(a) {
+  const f = a.fade, ko = f * (1 - a.cloudK), kc = f * a.cloudK;
+  for (const m of a.core) m.visibility = f;
+  for (const m of a.orbit) m.visibility = ko;
+  for (const el of a.electrons) { el.e.visibility = ko; el.e.setEnabled(ko > 0.003); }
+  for (const r of a.rings) r.setEnabled(ko > 0.003);
+  // 발광(glow) 은 visibility 를 따르지 않으므로 발광 색 자체를 줄인다
+  electronMat.emissiveColor.copyFrom(E_COL).scaleInPlace(1 - a.cloudK);
+  ringMat.emissiveColor.copyFrom(R_COL).scaleInPlace(1 - a.cloudK);
+  a.cloud.mat.setFloat('uFade', kc);
+  for (const c of a.cloud.nodes) c.mesh.setEnabled(kc > 0.003);
 }
+function setAtomFade(a, f) { a.fade = f; applyAtomVis(a); }
 function disposeAtom(a) {
   glow.removeIncludedOnlyMesh(a.eSrc); a.rings.forEach(r => glow.removeIncludedOnlyMesh(r));
   a.root.dispose(false, false);
+  a.cloud.mat.dispose();
 }
 
 // ═══════════════════════════ 상태 · 정보창 ═══════════════════════════
@@ -730,6 +822,7 @@ function showInfo(Z) {
     <div class="how">· 빈 곳을 드래그: 원자 회전<br>· 휠: 확대 — 가까이 가면 원자핵의 양성자·중성자가 보입니다<br>
       · 원자를 <b>잡고</b> 왼쪽의 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
     <div class="spd">
+      <div class="emode"><button data-m="orbit">◎ 궤도 모형</button><button data-m="cloud">☁ 전자구름</button></div>
       <div class="row">전자 속도 <input id="espd" type="range" min="0" max="4" step="0.05" value="${ESPEED}"><b id="espdv">${ESPEED.toFixed(2)}×</b></div>
       <div class="presets"><button data-v="0">⏸ 멈춤</button><button data-v="0.25">느리게</button><button data-v="1">보통</button><button data-v="2.5">빠르게</button></div>
     </div>
@@ -738,6 +831,10 @@ function showInfo(Z) {
   const setSpd = v => { ESPEED = +v; es.value = ESPEED; ev.textContent = ESPEED.toFixed(2) + '×'; };
   es.oninput = () => setSpd(es.value);
   info.querySelectorAll('.presets button').forEach(b => b.onclick = () => setSpd(b.dataset.v));
+  const mb = info.querySelectorAll('.emode button');
+  const setMode = m => { EMODE = m; mb.forEach(b => b.classList.toggle('on', b.dataset.m === m)); };
+  mb.forEach(b => b.onclick = () => setMode(b.dataset.m));
+  setMode(EMODE);
   document.getElementById('back').onclick = () => { if (mode === 'focus') throwAtom(towardSlot().scale(14)); };
   info.classList.add('show');
 }
@@ -1090,8 +1187,8 @@ function hop(t0, dur, A, B, h, yaw) {                       // 종종걸음 한 
 
 // 글자 효과 (퍽!, ?!, 허겁지겁)
 function textFx(txt, col) {
-  const t = new BABYLON.DynamicTexture('fx', { width: 512, height: 256 }, scene, true), g = t.getContext();
-  g.clearRect(0, 0, 512, 256);
+  const t = new BABYLON.DynamicTexture('fx', { width: 1024, height: 512 }, scene, true), g = t.getContext();
+  g.clearRect(0, 0, 1024, 512); g.scale(2, 2);
   let fs = 160; g.font = `900 ${fs}px 'Malgun Gothic', sans-serif`;
   const w = g.measureText(txt).width; if (w > 460) { fs = Math.floor(fs * 460 / w); g.font = `900 ${fs}px 'Malgun Gothic', sans-serif`; }
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
@@ -1254,13 +1351,31 @@ scene.onBeforeRenderObservable.add(() => {
       const a = el.ph + atom.eT * el.w;
       el.e.position.set(el.rad * Math.cos(a), 0, el.rad * Math.sin(a));
     }
+    // 궤도 ↔ 전자구름 부드럽게 바꾸기, 구름은 같은 속도 배율로 천천히 회전·일렁임
+    const tk = EMODE === 'cloud' ? 1 : 0;
+    if (Math.abs(atom.cloudK - tk) > 1e-4) { atom.cloudK += (tk - atom.cloudK) * Math.min(1, dt * 4); if (Math.abs(atom.cloudK - tk) < 0.004) atom.cloudK = tk; applyAtomVis(atom); }
+    const cm = atom.cloud.mat;
+    cm.setFloat('uT', atom.eT);
+    cm.setFloat('uPix', engine.getRenderHeight() / (2 * Math.tan(camera.fov / 2)));
+    for (const c of atom.cloud.nodes) c.node.rotation.y = atom.eT * c.w;
     atom.nucleus.rotation.y += dt * 0.35;
     atom.nucleus.rotation.x = Math.sin(time * 0.7) * 0.2;
   }
 });
 
 engine.runRenderLoop(() => scene.render());
-addEventListener('resize', () => engine.resize());
+addEventListener('resize', () => applyQuality());
+// 화질 버튼 + 너무 느리면 자동으로 HD 로 낮춘다
+const qBtn = document.getElementById('qual');
+const qText = auto => { qBtn.textContent = QUALITY === '4k' ? '🖥 4K' : '🖥 HD' + (auto ? ' (자동)' : ''); };
+qText();
+qBtn.onclick = () => { QUALITY = QUALITY === '4k' ? 'hd' : '4k'; manualQ = true; slow = 0; qText(); applyQuality(); };
+let slow = 0, manualQ = false;   // 직접 4K 를 고르면 자동으로 낮추지 않는다
+setInterval(() => {
+  if (QUALITY !== '4k' || manualQ || document.hidden || performance.now() < 8000) { slow = 0; return; }   // 로딩 직후는 건너뜀
+  slow = engine.getFps() < 24 ? slow + 1 : 0;
+  if (slow >= 5) { QUALITY = 'hd'; slow = 0; qText(true); applyQuality(); }
+}, 1000);
 
 // 시작 화면: 클릭해야 브라우저가 소리를 허락하므로 버튼으로 시작한다
 // 자동 확인용: ?skip=1 (바로 주기율표), ?pick=원자번호
