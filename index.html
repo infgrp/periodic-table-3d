@@ -63,7 +63,7 @@
 <div id="tip" class="glass"></div>
 <div id="info" class="glass"></div>
 <div id="start"><div class="glass box"><h2>3D 주기율표</h2>
-  <p>정육면체 118개가 사방에서 날아와 주기율표를 쌓습니다.<br>그런데 몇몇은 자리를 착각한 모양인데…? (효과음이 납니다)</p>
+  <p>정육면체 118개가 사방에서 날아와 주기율표를 쌓습니다.<br>그런데 몇몇은 자리를 착각한 모양인데…? 누가 착각할지는 매번 달라요. (효과음이 납니다)</p>
   <button id="go">▶ 시작</button></div></div>
 <div id="tools"><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
 <div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
@@ -973,13 +973,20 @@ function addFx(t0, dur, txt, col, { Z = 0, pos = null, size = 1, rise = 0 } = {}
   INTRO.fx.push({ t0, t1: t0 + dur, mesh: textFx(txt, col), Z, pos, size, rise });
 }
 
-// 자리 다툼 세 장면: x 가 y 의 자리에 먼저 들어가 있다가, y 가 옆에서 날아와 들이받는다
-const GAGS = [
-  { x: 2,  y: 1,  hit: 3.4, from: V3(-1, 0.15, 0) },        // 헬륨이 수소 자리에 → 수소가 왼쪽에서 퍽
-  { x: 26, y: 11, hit: 5.3, from: V3(-1, -0.3, 0) },        // 철이 나트륨 자리에
-  { x: 92, y: 10, hit: 7.2, from: V3(1, 0.5, 0) },          // 우라늄이 네온 자리에
-];
+// 자리 다툼 세 장면: x 가 y 의 자리에 먼저 들어가 있다가, y 가 옆에서 날아와 들이받는다.
+// 처음 장면을 볼 때마다 서로 다른 원소 6개를 무작위로 뽑는다. 주인 y 는 표의 가까운 바깥쪽에서 날아온다.
+let GAGS = [];
+function pickGags() {
+  const pool = Array.from({ length: 118 }, (_, i) => i + 1);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return [3.4, 5.3, 7.2].map((hit, i) => {
+    const x = pool[2 * i], y = pool[2 * i + 1], [col] = cell(y);
+    const side = col <= 9 ? -1 : 1;
+    return { x, y, hit, from: V3(side, rnd(-0.4, 0.55), 0) };
+  });
+}
 function buildIntro() {
+  GAGS = pickGags();
   const P = INTRO.plans = {}; INTRO.events = [];
   INTRO.fx.forEach(f => f.mesh.dispose(false, true)); INTRO.fx = [];
   const ev = (t, fn) => INTRO.events.push({ t, fn });
