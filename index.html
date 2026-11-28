@@ -22,9 +22,12 @@
   #legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
   #tip { position: fixed; pointer-events: none; padding: 6px 10px; font-size: 13px; border-radius: 10px;
          transform: translate(14px, 14px); opacity: 0; transition: opacity .15s; white-space: nowrap; }
-  #info { position: fixed; right: 22px; top: 50%; width: 300px; padding: 18px 20px; transform: translate(130%, -50%);
+  #info { position: fixed; right: 22px; top: 68px; width: 316px; padding: 16px 18px; transform: translateX(130%);
+          max-height: calc(100vh - 86px); overflow-y: auto; box-sizing: border-box; overscroll-behavior: contain;
+          scrollbar-width: thin; scrollbar-color: rgba(160,190,255,.35) transparent;
           transition: transform .7s cubic-bezier(.2, .9, .2, 1); }
-  #info.show { transform: translate(0, -50%); }
+  #info.show { transform: translateX(0); }
+  #info::-webkit-scrollbar { width: 6px; } #info::-webkit-scrollbar-thumb { background: rgba(160,190,255,.35); border-radius: 3px; }
   #info .head { display: flex; align-items: baseline; gap: 12px; }
   #info .sym { font: 700 52px "Segoe UI", sans-serif; line-height: 1; }
   #info .nm { font-size: 20px; } #info .en { font-size: 13px; color: #9aa6cc; }
@@ -68,7 +71,33 @@
   #info .spd .emode button { margin: 0; flex: 1; padding: 6px 0; font-size: 13px; background: rgba(255,255,255,.06); opacity: .65; }
   #info .spd .emode button.on { background: rgba(111,227,255,.25); opacity: 1; box-shadow: 0 0 0 1px #6fe3ff inset; }
   #info .spd .presets button { margin: 0; width: auto; flex: 1; padding: 4px 0; font-size: 12px; background: rgba(255,255,255,.08); }
-  #info .how { margin-top: 12px; font-size: 12.5px; line-height: 1.65; color: #b9c3e6; }
+  #info details { margin-top: 10px; font-size: 12.5px; line-height: 1.6; color: #b9c3e6; }
+  #info details summary { cursor: pointer; color: #8fa0d8; font-size: 12.5px; user-select: none; }
+  #info details.more { margin-top: 6px; font-size: 11.5px; color: #8b96c0; }
+  #info .radbox { margin-top: 9px; padding: 6px 6px 4px; border-radius: 9px; background: rgba(0,0,0,.22); }
+  #info canvas.rad { width: 100%; height: 128px; display: block; }
+  #info .radleg { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; margin-bottom: 2px; }
+  #info .radcap { font-size: 11px; color: #8b96c0; line-height: 1.45; margin-top: 3px; }
+  #info .cmp { margin: 2px 0 10px; padding: 8px 9px; border-radius: 10px; background: rgba(255,210,90,.07); border: 1px solid rgba(255,210,90,.25); }
+  #info .cmph { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 13px; }
+  #info .cmph span { flex: 1; font-size: 11.5px; color: #9aa6cc; }
+  #info .cmp table { font-size: 12px; } #info .cmp td:first-child { width: 64px; } #info .cmp td { padding: 3px 3px 3px 0; }
+  #info .cmp .cfg { font-size: 11.5px; }
+  #info button.mini { margin: 0; width: auto; padding: 3px 9px; font-size: 12px; background: rgba(255,255,255,.1); }
+  #info .cmpbar { margin-top: 10px; }
+  #info .cmpbar > button { margin: 0; background: rgba(255,210,90,.16); color: #ffe7a8; box-shadow: 0 0 0 1px rgba(255,210,90,.4) inset; }
+  #info .cmpbar .srch { display: none; margin-top: 6px; position: relative; }
+  #info .cmpbar .srch.open { display: block; }
+  .srch input { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(160,190,255,.3);
+                background: rgba(5,10,25,.6); color: #e8ecff; font: 13px inherit; font-family: inherit; outline: none; }
+  .srch input:focus { border-color: #6fe3ff; box-shadow: 0 0 0 2px rgba(111,227,255,.2); }
+  .srch .res { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 10; padding: 4px; border-radius: 10px;
+               background: rgba(10,16,36,.96); border: 1px solid rgba(160,190,255,.25); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .srch .res div { padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .srch .res div span { color: #8b96c0; font-size: 11.5px; margin-left: 4px; }
+  .srch .res div.on, .srch .res div:hover { background: rgba(111,227,255,.16); }
+  #search { position: relative; width: 230px; }
+  #search input { height: 100%; padding: 8px 12px; border-radius: 16px; background: rgba(14,20,40,.55); backdrop-filter: blur(14px); }
   #info button { margin-top: 12px; width: 100%; padding: 9px; border: 0; border-radius: 10px; cursor: pointer; font: 14px inherit;
                  font-family: inherit; color: #fff; background: linear-gradient(135deg, #4f7dff, #9b5cff); }
   #info button:hover { filter: brightness(1.15); }
@@ -90,14 +119,14 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="title" class="glass"><h1>3D 주기율표 · 원자 구조</h1><p>원소를 클릭하면 원자 모형이 나타납니다</p></div>
+<div id="title" class="glass"><h1>3D 주기율표 · 원자 구조</h1><p>원소를 클릭하거나 오른쪽 위에서 검색하면 원자 모형이 나타납니다</p></div>
 <div id="legend" class="glass"></div>
 <div id="tip" class="glass"></div>
 <div id="info" class="glass"></div>
 <div id="start"><div class="glass box"><h2>3D 주기율표</h2>
   <p>정육면체 118개가 사방에서 날아와 주기율표를 쌓습니다.<br>그런데 몇몇은 자리를 착각한 모양인데…? 누가 착각할지는 매번 달라요. (효과음이 납니다)</p>
   <button id="go">▶ 시작</button></div></div>
-<div id="tools"><button id="qual" class="glass" title="화질 (4K / HD)">🖥 4K</button><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
+<div id="tools"><div id="search" class="srch"><input placeholder="🔍 원소 검색  (Fe · 철 · 26)   /" aria-label="원소 검색"><div class="res"></div></div><button id="qual" class="glass" title="화질 (4K / HD)">🖥 4K</button><button id="snd" class="glass">🔊 효과음</button><button id="show" class="glass">🎬 처음 장면</button></div>
 <div id="hint" class="glass">드래그: 회전 · 휠: 확대/축소 · 원자를 <b>잡고</b> 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
 
 <script>
@@ -887,7 +916,8 @@ function buildCloud(Z, root, sh, R) {
     lp.material = lm; lp.parent = node; lp.position = v.scale(Lx + 0.4); lp.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; lp.isPickable = false;
     axes.push({ ln, lp, lm });
   }
-  return { node, subs, axes };
+  const ext = Math.max(...subsNames.map(o => radialSampler(+o[0], LS.indexOf(o[1]))(0.93) * radOf(+o[0]) / (+o[0]) ** 2));
+  return { node, subs, axes, ext };
 }
 // 오비탈 고르기 · 투명도 반영 (매 프레임)
 function updateCloud(a, dt) {
@@ -1005,6 +1035,7 @@ function applyAtomVis(a) {
 function setAtomFade(a, f) { a.fade = f; applyAtomVis(a); }
 function disposeAtom(a) {
   glow.removeIncludedOnlyMesh(a.eSrc); a.rings.forEach(r => glow.removeIncludedOnlyMesh(r));
+  dropTag(a);
   a.root.dispose(false, false);
   a.cloud.subs.forEach(sb => { sb.mat.dispose(); if (sb.surf) sb.surf.forEach(q => q.mt.dispose()); }); a.cloud.axes.forEach(ax => { ax.lm.emissiveTexture.dispose(); ax.lm.dispose(); });
 }
@@ -1015,56 +1046,138 @@ let mode = 'table';             // table | moving | focus | drag | throw
 const info = document.getElementById('info'), hint = document.getElementById('hint');
 const legend = document.getElementById('legend'), title = document.getElementById('title');
 
+const pgStr = Z => Z >= 57 && Z <= 71 ? '6주기 · 란타넘족' : Z >= 89 && Z <= 103 ? '7주기 · 악티늄족' : cell(Z)[1] + '주기 · ' + cell(Z)[0] + '족';
+const shellStr = Z => shells(Z).map((c, i) => `${SHELL_NAME[i]}${c}`).join(' ');
+const LCOL = { s: '#59e6ff', p: '#ff7b7b', d: '#ffd23f', f: '#ff7ab0' };
+function compareHTML(Z, Z2) {
+  const c1 = CATS[category(Z)], c2 = CATS[category(Z2)], s1 = shells(Z), s2 = shells(Z2);
+  const row = (k, x, y) => `<tr><td>${k}</td><td>${x}</td><td>${y}</td></tr>`;
+  return `<div class="cmp"><div class="cmph"><b>⇄ 비교</b><span>A 왼쪽 · B 오른쪽</span><button id="cmpEnd" class="mini">✕ 비교 끝</button></div>
+    <table><tr><td></td><td><b style="color:${c1.col}">A ${SYM[Z - 1]}</b> ${KO[Z - 1]}</td><td><b style="color:${c2.col}">B ${SYM[Z2 - 1]}</b> ${KO[Z2 - 1]}</td></tr>
+    ${row('원자 번호', Z, Z2)}${row('원자량', MASS[Z - 1], MASS[Z2 - 1])}${row('주기 · 족', pgStr(Z), pgStr(Z2))}
+    ${row('분류', c1.ko, c2.ko)}${row('전자 껍질', shellStr(Z), shellStr(Z2))}${row('최외각 껍질 전자', s1[s1.length - 1], s2[s2.length - 1])}
+    ${row('전자 배치', `<span class="cfg">${configString(Z)}</span>`, `<span class="cfg">${configString(Z2)}</span>`)}</table></div>`;
+}
+
+// 지름 분포 그래프 P(r) = r²R(r)² — 마디(0 이 되는 곳)와 가장 확률이 큰 거리 표시, 위상 색이면 R 의 부호로 칠한다
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function drawRadial(cv, items, fill) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 268, H = cv.clientHeight || 128;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!items.length) return;
+  const L = 22, Rm = 6, T = 14, B = 18, pw = W - L - Rm, ph = H - T - B, y0 = T + ph;
+  const rmax = Math.max(...items.map(it => radialSampler(it.n, it.l).r995)) * 1.02;
+  g.strokeStyle = 'rgba(180,195,240,.35)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(L, T - 4); g.lineTo(L, y0); g.lineTo(L + pw, y0); g.stroke();
+  g.fillStyle = '#8b96c0'; g.font = "10px 'Segoe UI', sans-serif"; g.textAlign = 'center'; g.textBaseline = 'top';
+  const st = niceStep(rmax / 5);
+  for (let x = 0; x <= rmax + 1e-9; x += st) { const px = L + x / rmax * pw; g.fillRect(px, y0, 1, 3); g.fillText(+x.toFixed(1), px, y0 + 4); }
+  g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText('r (a₀)', L + pw, y0 - 2);
+  g.save(); g.translate(9, T + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P(r)', 0, 0); g.restore();
+  const N = 360, X = r => L + r / rmax * pw, Y = v => y0 - v * (ph - 4);
+  items.forEach((it, ii) => {
+    const rs = [], P = [], Rv = [];
+    for (let i = 0; i <= N; i++) { const r = rmax * i / N, R = radialR(it.n, it.l, Math.max(1e-6, r)); rs.push(r); Rv.push(R); P.push(r * r * R * R); }
+    const mx = Math.max(...P); for (let i = 0; i <= N; i++) P[i] /= mx;
+    if (fill && ii === 0) for (let i = 0; i < N; i++) {
+      g.fillStyle = (PHASE ? (Rv[i] + Rv[i + 1] >= 0 ? PH_POS : PH_NEG) : it.col) + '55';
+      const xa = X(rs[i]), xb = X(rs[i + 1]); g.fillRect(xa, Y((P[i] + P[i + 1]) / 2), xb - xa + 0.6, y0 - Y((P[i] + P[i + 1]) / 2));
+    }
+    g.strokeStyle = it.col; g.lineWidth = it.dashed ? 1.6 : 2; g.setLineDash(it.dashed ? [5, 4] : []);
+    g.beginPath(); for (let i = 0; i <= N; i++) { const x = X(rs[i]), y = Y(P[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); g.setLineDash([]);
+    if (it.marks) {
+      // 마디: R 의 부호가 바뀌는 곳
+      g.textAlign = 'center'; g.textBaseline = 'bottom'; g.font = "10px 'Malgun Gothic', sans-serif";
+      let nk = 0;
+      for (let i = 1; i <= N; i++) if (Rv[i - 1] * Rv[i] < 0) {
+        const r = rs[i - 1] + (rs[i] - rs[i - 1]) * Rv[i - 1] / (Rv[i - 1] - Rv[i]), x = X(r);
+        g.strokeStyle = 'rgba(255,255,255,.55)'; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, y0); g.lineTo(x, T + 6); g.stroke(); g.setLineDash([]);
+        g.fillStyle = '#e8ecff'; g.fillText(`마디 ${r.toFixed(1)}`, x, T + 6 + (nk++ % 2) * 11);
+      }
+      let k = 0; for (let i = 1; i <= N; i++) if (P[i] > P[k]) k = i;
+      g.fillStyle = it.col; g.beginPath(); g.arc(X(rs[k]), Y(1), 3, 0, 7); g.fill();
+      g.textAlign = X(rs[k]) > L + pw * 0.7 ? 'right' : 'left'; g.textBaseline = 'middle'; g.fillStyle = '#e8ecff';
+      g.fillText(`최대 ${rs[k].toFixed(1)} a₀`, X(rs[k]) + (g.textAlign === 'right' ? -6 : 6), Y(1) + 9);
+    }
+  });
+}
+// 그래프 범례 (HTML)
+const radLegend = items => items.length < 2 ? '' : '<div class="radleg">' + items.map(it => `<span style="color:${it.col}">${it.dashed ? '┄' : '━'} ${it.label}</span>`).join('') + '</div>';
+
+let refreshOrbUI = () => {};
 function showInfo(Z) {
-  const cat = CATS[category(Z)], A = Math.round(MASS[Z - 1]), sh = shells(Z);
+  const cat = CATS[category(Z)], A = Math.round(MASS[Z - 1]), sh = shells(Z), Z2 = atom2 ? atom2.Z : 0;
   info.innerHTML = `
     <div class="head"><div class="sym" style="color:${cat.col}">${SYM[Z - 1]}</div>
       <div><div class="nm">${KO[Z - 1]}</div><div class="en">${EN[Z - 1]}</div></div></div>
     <span class="cat" style="background:${cat.col}">${cat.ko}</span>
+    ${Z2 ? compareHTML(Z, Z2) : ''}
     <table>
       <tr><td>원자 번호</td><td>${Z}</td></tr>
       <tr><td>원자량</td><td>${MASS[Z - 1]}</td></tr>
-      <tr><td>주기 · 족</td><td>${Z >= 57 && Z <= 71 ? '6주기 · 란타넘족' : Z >= 89 && Z <= 103 ? '7주기 · 악티늄족' : cell(Z)[1] + '주기 · ' + cell(Z)[0] + '족'}</td></tr>
+      <tr><td>주기 · 족</td><td>${pgStr(Z)}</td></tr>
       <tr><td>입자 수</td><td><span class="p">양성자 ${Z}</span> · <span class="n">중성자 ${A - Z}</span><br><span class="e">전자 ${Z}</span>
         <span style="color:#7f8bb3">(질량수 ${A} 기준)</span></td></tr>
       <tr><td>전자 껍질</td><td><div class="shells">${sh.map((c, i) => `<b>${SHELL_NAME[i]} ${c}</b>`).join('')}</div></td></tr>
       <tr><td>전자 배치</td><td class="cfg">${configString(Z)}</td></tr>
     </table>
-    <div class="how">· 빈 곳을 드래그: 원자 회전<br>· 휠: 확대 — 가까이 가면 원자핵의 양성자·중성자가 보입니다<br>
-      · 원자를 <b>잡고</b> 왼쪽의 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다</div>
+    <div class="cmpbar"><button id="cmpBtn">⇄ ${Z2 ? '비교할 원소 바꾸기' : '다른 원소와 비교하기'}</button>
+      <div class="srch"><input placeholder="비교할 원소 (Na · 염소 · 17)"><div class="res"></div></div></div>
     <div class="spd">
       <div class="emode"><button data-m="orbit">◎ 궤도 모형</button><button data-m="cloud">☁ 전자구름</button></div>
       <div class="orbsel"><div class="orbs"></div>
         <div class="vis"><button data-v="surf">◐ 경계면</button><button data-v="pts">⁘ 점구름</button><button data-v="ph">± 위상 색</button></div>
-        <div class="orbcap"></div></div>
+        <div class="orbcap"></div>
+        <div class="radbox"><canvas class="rad"></canvas><div class="radcap"></div></div></div>
       <div class="still">전자구름은 정상 상태의 확률 분포라 시간에 따라 모양이 변하지 않습니다 (돌지 않음).</div>
       <div class="row">전자 속도 <input id="espd" type="range" min="0" max="4" step="0.05" value="${ESPEED}"><b id="espdv">${ESPEED.toFixed(2)}×</b></div>
       <div class="presets"><button data-v="0">⏸ 멈춤</button><button data-v="0.25">느리게</button><button data-v="1">보통</button><button data-v="2.5">빠르게</button></div>
     </div>
+    <details class="how"><summary>조작 방법</summary>· 빈 곳을 드래그: 원자 회전<br>· 휠: 확대 — 가까이 가면 원자핵의 양성자·중성자가 보입니다<br>
+      · 원자를 <b>잡고</b> 왼쪽의 주기율표 쪽으로 <b>던지면</b> 제자리로 돌아갑니다<br>· 오른쪽 위 검색창(단축키 <b>/</b>)으로 다른 원소로 바로 바꿀 수 있습니다<br>· Esc: 비교 끝 / 주기율표로 돌려보내기</details>
     <button id="back">주기율표로 돌려보내기</button>`;
   const es = document.getElementById('espd'), ev = document.getElementById('espdv');
   const setSpd = v => { ESPEED = +v; es.value = ESPEED; ev.textContent = ESPEED.toFixed(2) + '×'; };
   es.oninput = () => setSpd(es.value);
   info.querySelectorAll('.presets button').forEach(b => b.onclick = () => setSpd(b.dataset.v));
   const mb = info.querySelectorAll('.emode button');
-  const setMode = m => { EMODE = m; mb.forEach(b => b.classList.toggle('on', b.dataset.m === m)); info.querySelector('.orbsel').classList.toggle('show', m === 'cloud'); info.querySelector('.spd').classList.toggle('cloud', m === 'cloud'); };
+  const setMode = m => { EMODE = m; mb.forEach(b => b.classList.toggle('on', b.dataset.m === m)); info.querySelector('.orbsel').classList.toggle('show', m === 'cloud'); info.querySelector('.spd').classList.toggle('cloud', m === 'cloud'); if (m === 'cloud') drawGraph(); if (m !== EMODE_L) { EMODE_L = m; relayoutCompare(); } };
+  let EMODE_L = EMODE;
   // 오비탈 버튼: 전체 + 채워진 부껍질 (1s², 2p⁶ …)
   const cf = config(Z), names = Object.keys(cf).filter(o => cf[o] > 0).sort(sortOrb);
   const ob = info.querySelector('.orbs'), cap = info.querySelector('.orbcap');
+  const cv = info.querySelector('canvas.rad'), rcap = info.querySelector('.radcap');
   ob.innerHTML = `<button data-o="all">전체</button>` + names.map(o => `<button data-o="${o}" class="t${o[1]}">${o}${SUP(cf[o])}</button>`).join('');
   const LNAME = { s: 's 오비탈 1개 — 공 모양', p: 'p 오비탈 3개 — 아령 모양', d: 'd 오비탈 5개 — 네잎 클로버 · 고리 달린 아령', f: 'f 오비탈 7개 — 더 복잡한 꽃잎 모양' };
+  const item = (z, o, dashed, marks) => ({ n: +o[0], l: LS.indexOf(o[1]), col: LCOL[o[1]], label: (Z2 ? (z === Z ? 'A ' : 'B ') : '') + SYM[z - 1] + ' ' + o, dashed, marks });
+  const drawGraph = () => {
+    if (EMODE !== 'cloud') return;
+    let items;
+    if (ORBSEL === 'all') { items = names.map(o => item(Z, o, false, false)); rcap.innerHTML = '부껍질마다 지름 분포 P(r) (각각 최댓값을 1로). 같은 n 끼리는 l 이 클수록 마디가 적고 한 봉우리.'; }
+    else {
+      const o1 = selSub(Z); items = [item(Z, o1, false, true)];
+      if (Z2) { const o2 = selSub(Z2); if (o2 !== o1) items.push(item(Z2, o2, true, false)); }
+      rcap.innerHTML = `지름 분포 P(r) = r²R(r)²: 핵에서 거리 r 인 얇은 껍질에서 전자를 찾을 확률. 0 이 되는 곳이 <b>지름 마디</b> (${items[0].n}${'spdf'[items[0].l]}: ${items[0].n - items[0].l - 1}개 = n − l − 1).` +
+        (Z2 && selSub(Z2) === o1 ? ' A·B 가 같은 부껍질이면 이 수소 유사 모형에서는 곡선이 같습니다 (실제로는 핵전하가 큰 쪽이 안쪽으로 줄어듦).' : '') +
+        ' a₀ = 보어 반지름(0.529 Å), 수소 유사 원자 기준.';
+    }
+    drawRadial(cv, items, ORBSEL !== 'all');
+    rcap.innerHTML = radLegend(items) + rcap.innerHTML;
+  };
   const setOrb = (o, one = -1) => {
     ORBSEL = o; ORBONE = one;
     const cur = o === 'all' ? 'all' : selSub(Z);
     ob.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.o === cur));
-    const leg = `<div class="phleg">위상(ψ 의 부호): <b style="color:${PH_POS}">● +</b> <b style="color:${PH_NEG}">● −</b> — 부호가 바뀌는 곳이 마디(전자가 있을 확률 0)</div>`;
-    if (cur === 'all') { cap.innerHTML = '모든 부껍질의 오비탈을 겹쳐 점구름으로 보여 줍니다 (경계면은 부껍질 하나를 고를 때). 점이 빽빽할수록 전자가 있을 확률이 높습니다.' + leg; showVis(); return; }
+    const leg = `<div class="phleg">위상(ψ 의 부호): <b style="color:${PH_POS}">● +</b> <b style="color:${PH_NEG}">● −</b> 부호가 바뀌는 곳이 마디</div>`;
+    if (cur === 'all') { cap.innerHTML = '<div class="note">모든 부껍질을 겹쳐 점구름으로 보여 줍니다. 경계면은 부껍질 하나를 고를 때 나옵니다.</div>' + leg; showVis(); drawGraph(); return; }
     const l = cur[1], fns = ORBF[l], occ = hund(cf[cur], fns.length);
     cap.innerHTML = `<div><b>${cur}</b> · ${LNAME[l]} · 전자 ${cf[cur]}개</div><div class="boxes">` +
       fns.map((f, m) => `<span data-m="${m}" style="--c:${ORBC[l][m]}" class="${occ[m] ? '' : 'empty'}${ORBONE === m ? ' one' : ''}${ORBONE >= 0 && ORBONE !== m ? ' dim' : ''}"><i>${['', '↑', '↑↓'][occ[m]] || '&nbsp;'}</i>${f[0]}</span>`).join('') +
-      `</div>${fns.length > 1 ? '<div class="note">오비탈 칸을 누르면 그 오비탈만 보입니다 (다시 누르면 전체). 훈트 규칙: 하나씩 채운 뒤 짝을 짓고, 빈 오비탈은 그리지 않습니다.' + (cf[cur] % fns.length ? ' 덜 찬 부껍질에서 어느 오비탈에 전자를 넣었는지는 예시입니다 (에너지가 같아 정해져 있지 않음).' : '') + '</div>' : ''}` + leg +
-      '<div class="note">경계면: 그 안에 전자가 있을 확률이 90% 인 면 (교과서 그림과 같은 방식)</div>';
-    showVis();
+      `</div>${fns.length > 1 ? '<div class="note">칸을 누르면 그 오비탈만 보입니다 (다시 누르면 전체).</div>' : ''}` + leg +
+      `<details class="more"><summary>설명 더 보기</summary>경계면: 그 안에 전자가 있을 확률이 90% 인 면 (교과서 그림과 같은 방식). 훈트 규칙: 오비탈마다 하나씩 채운 뒤 짝을 짓고, 빈 오비탈은 그리지 않습니다.` +
+      (cf[cur] % fns.length ? ' 덜 찬 부껍질에서 어느 오비탈에 전자를 넣었는지는 예시입니다 (에너지가 같아 정해져 있지 않음).' : '') + '</details>';
+    showVis(); drawGraph();
     cap.querySelectorAll('.boxes span').forEach(sp => { if (!sp.classList.contains('empty')) sp.onclick = () => setOrb(o, ORBONE === +sp.dataset.m ? -1 : +sp.dataset.m); });
   };
   ob.querySelectorAll('button').forEach(b => b.onclick = () => setOrb(b.dataset.o));
@@ -1078,18 +1191,61 @@ function showInfo(Z) {
     if (v === 'surf') { SHOWSURF = !SHOWSURF; if (!SHOWSURF) SHOWPTS = true; }
     if (v === 'pts') { SHOWPTS = !SHOWPTS; if (!SHOWPTS) SHOWSURF = true; }
     if (v === 'ph') PHASE = !PHASE;
-    showVis();
+    showVis(); drawGraph();
   });
   ORBONE = -1;
   setOrb(ORBSEL === 'all' || cf[ORBSEL] > 0 ? ORBSEL : 'auto');
   mb.forEach(b => b.onclick = () => setMode(b.dataset.m));
   setMode(EMODE);
+  refreshOrbUI = drawGraph;
+  // 비교
+  const cb = info.querySelector('.cmpbar .srch');
+  const cmpInput = bindSearch(cb, Z3 => { cb.classList.remove('open'); startCompare(Z3); }, Z3 => Z3 !== Z);
+  document.getElementById('cmpBtn').onclick = () => { cb.classList.toggle('open'); if (cb.classList.contains('open')) cmpInput.focus(); };
+  if (Z2) document.getElementById('cmpEnd').onclick = () => endCompare();
   document.getElementById('back').onclick = () => { if (mode === 'focus') throwAtom(towardSlot().scale(14)); };
   info.classList.add('show');
 }
 
+// ── 원소 검색: 번호 · 기호 · 한글 이름 · 영어 이름
+function findElements(q) {
+  q = q.trim(); if (!q) return [];
+  const ql = q.toLowerCase(), out = [];
+  for (let Z = 1; Z <= 118; Z++) {
+    const sy = SYM[Z - 1].toLowerCase(), k = KO[Z - 1], e = EN[Z - 1].toLowerCase();
+    let sc = 0;
+    if (String(Z) === q) sc = 100; else if (sy === ql) sc = 90; else if (k === q) sc = 85; else if (e === ql) sc = 80;
+    else if (sy.startsWith(ql)) sc = 60; else if (k.startsWith(q)) sc = 55; else if (e.startsWith(ql)) sc = 50;
+    else if (k.includes(q)) sc = 30; else if (e.includes(ql)) sc = 20;
+    if (sc) out.push([sc, Z]);
+  }
+  return out.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 8).map(x => x[1]);
+}
+function bindSearch(box, onPick, ok = () => true) {
+  const inp = box.querySelector('input'), res = box.querySelector('.res');
+  let list = [], sel = 0;
+  const render = () => {
+    res.innerHTML = list.map((Z, i) => `<div data-z="${Z}" class="${i === sel ? 'on' : ''}"><b style="color:${CATS[category(Z)].col}">${SYM[Z - 1]}</b> ${KO[Z - 1]}<span>${EN[Z - 1]} · ${Z}</span></div>`).join('');
+    res.style.display = list.length ? 'block' : 'none';
+    res.querySelectorAll('div').forEach(d => d.onmousedown = e => { e.preventDefault(); pick(+d.dataset.z); });
+  };
+  const pick = Z => { inp.value = ''; list = []; render(); inp.blur(); onPick(Z); };
+  inp.oninput = () => { list = findElements(inp.value).filter(ok); sel = 0; render(); };
+  inp.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key === 'ArrowDown') { sel = Math.min(list.length - 1, sel + 1); render(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); render(); e.preventDefault(); }
+    else if (e.key === 'Enter' && list.length) pick(list[sel]);
+    else if (e.key === 'Escape') { inp.value = ''; list = []; render(); inp.blur(); }
+  };
+  inp.onblur = () => setTimeout(() => { res.style.display = 'none'; }, 150);
+  inp.onfocus = () => { if (list.length) res.style.display = 'block'; };
+  return inp;
+}
+
 // ── 원소 선택: 주기율표는 줄어들어 옆 벽으로, 원자 모형은 앞으로
 async function focusElement(Z) {
+  if (mode === 'focus' && atom) return swapElement(Z);
   if (mode !== 'table') return;
   mode = 'moving';
   SFX.out();
@@ -1117,6 +1273,110 @@ async function focusElement(Z) {
   mode = 'focus';
   SFX.arrive();
   hint.style.opacity = 1;
+}
+const sizeOf = a => EMODE === 'cloud' ? Math.max(a.outer, a.cloud.ext) : a.outer;
+const camRFor = a => Math.max(9, a.outer * 3.0 + 3);
+
+// 보고 있는 원소를 검색으로 다른 원소로 바꾼다: 지금 원자는 작아져 제자리로, 새 원자는 자기 자리에서 나온다
+async function swapElement(Z) {
+  if (mode !== 'focus' || !atom || Z === atom.Z) return;
+  if (atom2) endCompare(true);
+  mode = 'moving';
+  const old = atom, oldTile = tiles[old.Z], s0 = old.root.scaling.x;
+  SFX.insert();
+  await tween(0.35, k => { old.root.scaling.setAll(Math.max(0.02, s0 * (1 - k))); setAtomFade(old, 1 - k); });
+  disposeAtom(old); atom = null;
+  oldTile.body.setEnabled(true); oldTile.frame.isVisible = false;
+  SFX.out();
+  const tile = tiles[Z];
+  tile.node.computeWorldMatrix(true);
+  const start = tile.node.getAbsolutePosition().clone();
+  tile.body.setEnabled(false); tile.frame.isVisible = true;
+  atom = buildAtom(Z);
+  atom.root.position.copyFrom(start); atom.root.scaling.setAll(0.05);
+  showInfo(Z);
+  await Promise.all([
+    tween(1.0, k => {
+      const p = BABYLON.Vector3.Lerp(start, BABYLON.Vector3.Zero(), k); p.z -= Math.sin(Math.PI * k) * 2;
+      atom.root.position.copyFrom(p); atom.root.scaling.setAll(lerp(0.05, 1, k));
+    }),
+    camTo(camera.alpha, camera.beta, camRFor(atom), BABYLON.Vector3.Zero(), 1.0),
+  ]);
+  mode = 'focus';
+  SFX.arrive();
+}
+
+// ── 두 원소 비교: A(지금 원자)는 왼쪽, B 는 오른쪽. 보기 설정(궤도/구름, 부껍질, 경계면)은 함께 쓴다
+let atom2 = null;
+window.atomA = () => atom;
+function makeTag(a, letter) {
+  const t = new BABYLON.DynamicTexture('tag', { width: 512, height: 170 }, scene, true), g = t.getContext();
+  g.clearRect(0, 0, 512, 170); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const txt = `${letter} · ${SYM[a.Z - 1]}`;
+  g.font = "800 96px 'Segoe UI', sans-serif"; g.lineWidth = 14; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(txt, 256, 62);
+  g.fillStyle = CATS[category(a.Z)].col; g.fillText(txt, 256, 62);
+  g.font = "700 44px 'Malgun Gothic', sans-serif"; g.lineWidth = 9; g.strokeText(KO[a.Z - 1], 256, 138); g.fillStyle = '#fff'; g.fillText(KO[a.Z - 1], 256, 138);
+  t.hasAlpha = true; t.update();
+  const m = new BABYLON.StandardMaterial('tagm', scene);
+  m.diffuseTexture = t; m.emissiveTexture = t; m.opacityTexture = t; m.disableLighting = true; m.backFaceCulling = false;
+  const pl = BABYLON.MeshBuilder.CreatePlane('tag', { width: 3.4, height: 1.13 }, scene);
+  pl.material = m; pl.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; pl.isPickable = false; pl.renderingGroupId = 1;
+  pl.parent = a.root; pl.position.y = sizeOf(a) + 1.2;
+  a.tag = { pl, m, t };
+}
+function dropTag(a) { if (a && a.tag) { a.tag.pl.dispose(); a.tag.m.dispose(); a.tag.t.dispose(); a.tag = null; } }
+async function startCompare(Z2) {
+  if (mode !== 'focus' || !atom || Z2 === atom.Z) return;
+  if (atom2) endCompare(true);
+  mode = 'moving';
+  SFX.out();
+  const a2 = buildAtom(Z2); atom2 = a2;
+  a2.grab.isPickable = false;
+  const h = Math.max(sizeOf(atom), sizeOf(a2)) + 0.9;
+  atom.home = new BABYLON.Vector3(-h, 0, 0);
+  const home2 = new BABYLON.Vector3(h, 0, 0);
+  dropTag(atom); makeTag(atom, 'A'); makeTag(a2, 'B');
+  const tile = tiles[Z2]; tile.node.computeWorldMatrix(true);
+  const start = tile.node.getAbsolutePosition().clone(), p0 = atom.root.position.clone();
+  a2.root.position.copyFrom(start); a2.root.scaling.setAll(0.05);
+  showInfo(atom.Z);
+  const camR = Math.max(16, 4 * h * 1.05);
+  await Promise.all([
+    tween(1.1, k => {
+      atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, atom.home, k));
+      const q = BABYLON.Vector3.Lerp(start, home2, k); q.z -= Math.sin(Math.PI * k) * 3;
+      a2.root.position.copyFrom(q); a2.root.scaling.setAll(lerp(0.05, 1, k));
+    }),
+    camTo(camera.alpha, camera.beta, camR, new BABYLON.Vector3(h * 0.38, 0, 0), 1.1),   // 오른쪽 정보 창에 가리지 않게 조금 오른쪽을 본다
+  ]);
+  mode = 'focus';
+  SFX.arrive();
+}
+// 궤도 ↔ 구름을 바꾸면 크기가 달라지므로 두 원자 간격과 카메라를 다시 맞춘다
+function relayoutCompare() {
+  if (!atom || !atom2 || mode !== 'focus') return;
+  const h = Math.max(sizeOf(atom), sizeOf(atom2)) + 0.9, p1 = atom.root.position.clone(), p2 = atom2.root.position.clone();
+  atom.home = new BABYLON.Vector3(-h, 0, 0);
+  for (const a of [atom, atom2]) if (a.tag) a.tag.pl.position.y = sizeOf(a) + 1.2;
+  tween(0.6, k => { atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p1, atom.home, k)); atom2.root.position.copyFrom(BABYLON.Vector3.Lerp(p2, new BABYLON.Vector3(h, 0, 0), k)); });
+  camTo(camera.alpha, camera.beta, Math.max(16, 4 * h * 1.05), new BABYLON.Vector3(h * 0.38, 0, 0), 0.6);
+}
+function endCompare(instant = false) {
+  if (!atom2) return;
+  const a2 = atom2; atom2 = null;
+  if (atom) { dropTag(atom); atom.home = BABYLON.Vector3.Zero(); }
+  if (instant) { disposeAtom(a2); if (atom) atom.root.position.setAll(0); return; }
+  mode = 'moving';
+  SFX.insert();
+  const p0 = atom.root.position.clone(), s0 = a2.root.scaling.x;
+  if (atom) showInfo(atom.Z);
+  Promise.all([
+    tween(0.6, k => {
+      a2.root.scaling.setAll(Math.max(0.02, s0 * (1 - k))); setAtomFade(a2, 1 - k);
+      atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, BABYLON.Vector3.Zero(), k));
+    }),
+    camTo(camera.alpha, camera.beta, camRFor(atom), BABYLON.Vector3.Zero(), 0.8),
+  ]).then(() => { disposeAtom(a2); mode = 'focus'; });
 }
 
 // 원자 → 자리 방향 (월드)
@@ -1206,6 +1466,8 @@ function shake(dur = 0.45, amt = 0.035) {
 
 async function throwAtom(v) {
   if (!atom) return;
+  if (atom2) { const a2 = atom2; atom2 = null; dropTag(atom); const s0 = a2.root.scaling.x;
+    tween(0.4, k => { a2.root.scaling.setAll(Math.max(0.02, s0 * (1 - k))); setAtomFade(a2, 1 - k); }).then(() => disposeAtom(a2)); }
   mode = 'throw';
   const FLY = 1.15;
   SFX.throwIt(v.length(), FLY);
@@ -1288,7 +1550,8 @@ function springBack() {
   mode = 'moving';
   SFX.boing();
   const p0 = atom.root.position.clone();
-  tween(0.55, k => atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, BABYLON.Vector3.Zero(), k)))
+  const home = atom.home || BABYLON.Vector3.Zero();
+  tween(0.55, k => atom.root.position.copyFrom(BABYLON.Vector3.Lerp(p0, home, k)))
     .then(() => { mode = 'focus'; });
 }
 
@@ -1317,7 +1580,7 @@ let dragPid = null;
 addEventListener('pointerdown', ev => {
   if (ev.button !== 0 || mode !== 'focus' || ev.target !== canvas) return;
   const [x, y] = localXY(ev);
-  const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab);
+  const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab && m.parent === atom.root);
   if (!hit.hit) return;                                    // 빈 곳 → 카메라 회전
   ev.stopImmediatePropagation(); ev.preventDefault();
   mode = 'drag'; dragPid = ev.pointerId;
@@ -1375,7 +1638,7 @@ scene.onPointerObservable.add(pi => {
         tipEl.style.left = ev.clientX + 'px'; tipEl.style.top = ev.clientY + 'px'; tipEl.style.opacity = 1;
       } else tipEl.style.opacity = 0;
     } else if (mode === 'focus') {
-      const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab);
+      const hit = scene.pick(x, y, m => m.metadata && m.metadata.grab && atom && m.parent === atom.root);
       canvas.style.cursor = hit.hit ? 'grab' : 'default';
     }
   } else if (pi.type === T.POINTERDOWN && ev.button === 0) {
@@ -1388,7 +1651,10 @@ scene.onPointerObservable.add(pi => {
     downAt = null;
   }
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'focus') throwAtom(towardSlot().scale(14)); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && mode === 'focus') { if (atom2) endCompare(); else throwAtom(towardSlot().scale(14)); }
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); document.querySelector('#search input').focus(); }
+});
 
 // ═══════════════════════════ 처음 장면: 날아와 쌓이는 정육면체와 자리 다툼 ═══════════════════════════
 // 위치는 주기율표(tableRoot) 공간, 회전은 그 공간의 오일러 각으로 계산한 뒤 각 정육면체의 자리(node) 기준으로 바꿔 넣는다.
@@ -1594,7 +1860,7 @@ scene.onBeforeRenderObservable.add(() => {
     if (INTRO.t > INTRO.end + 0.05) finishIntro();
   }
   // 원자: 전자 공전, 핵의 미세한 떨림
-  if (atom) {
+  for (const atom of [window.atomA(), atom2]) if (atom) {
     atom.eT = (atom.eT || 0) + dt * ESPEED;               // 속도를 바꿔도 전자가 튀지 않게 위상을 쌓아 간다
     for (const el of atom.electrons) {
       const a = el.ph + atom.eT * el.w;
@@ -1624,6 +1890,9 @@ setInterval(() => {
   if (slow >= 5) { QUALITY = 'hd'; slow = 0; qText(true); applyQuality(); }
 }, 1000);
 
+// 위쪽 검색창: 주기율표에서는 그 원소를 열고, 원자를 보고 있으면 그 원소로 바꾼다
+bindSearch(document.getElementById('search'), Z => { stopCameraInertia(); focusElement(Z); });
+
 // 시작 화면: 클릭해야 브라우저가 소리를 허락하므로 버튼으로 시작한다
 // 자동 확인용: ?skip=1 (바로 주기율표), ?pick=원자번호
 const q = new URLSearchParams(location.search);
@@ -1632,6 +1901,7 @@ if (q.get('skip') || q.get('pick')) {
   startEl.remove();
   startShow();
   if (q.get('pick')) setTimeout(() => focusElement(+q.get('pick')), 600);
+  if (q.get('cmp')) setTimeout(function w() { if (mode === 'focus') startCompare(+q.get('cmp')); else setTimeout(w, 300); }, 900);
 } else {
   tableRoot.setEnabled(false);
   legend.style.opacity = 0; title.style.opacity = 0;
